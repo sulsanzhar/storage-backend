@@ -1,0 +1,25 @@
+/**
+ * Stable machine-readable error codes returned in every error response.
+ * The frontend translates these codes, so never rename an existing one.
+ */
+export const ErrorCode = {
+  VALIDATION_FAILED: "VALIDATION_FAILED",
+  BAD_REQUEST: "BAD_REQUEST",
+  UNAUTHORIZED: "UNAUTHORIZED",
+  FORBIDDEN: "FORBIDDEN",
+  NOT_FOUND: "NOT_FOUND",
+  CONFLICT: "CONFLICT",
+  TOO_MANY_REQUESTS: "TOO_MANY_REQUESTS",
+  INTERNAL_ERROR: "INTERNAL_ERROR",
+  SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
+
+  AUTH_INVALID_CREDENTIALS: "AUTH_INVALID_CREDENTIALS",
+  AUTH_INVALID_REFRESH_TOKEN: "AUTH_INVALID_REFRESH_TOKEN",
+  AUTH_EMAIL_TAKEN: "AUTH_EMAIL_TAKEN",
+  AUTH_ACCOUNT_BLOCKED: "AUTH_ACCOUNT_BLOCKED",
+
+  USER_NOT_FOUND: "USER_NOT_FOUND",
+  USER_PHONE_TAKEN: "USER_PHONE_TAKEN",
+} as const;
+
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
