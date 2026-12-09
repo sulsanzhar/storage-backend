@@ -14,6 +14,7 @@ import { CatalogModule } from "./modules/catalog/catalog.module";
 import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { HealthModule } from "./modules/health/health.module";
 import { ListingsModule } from "./modules/listings/listings.module";
+import { OwnerListingsModule } from "./modules/listings/owner/owner-listings.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -52,6 +53,7 @@ import { UsersModule } from "./modules/users/users.module";
     AuthModule,
     UsersModule,
     ListingsModule,
+    OwnerListingsModule,
     CatalogModule,
     FavoritesModule,
     ReviewsModule,

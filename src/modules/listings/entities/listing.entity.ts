@@ -10,6 +10,8 @@ export interface ListingRoom3dPayload {
   fixtures: Array<Record<string, unknown>>;
   source?: string;
   version?: number;
+  /** Hash of type/area/height/ordered photos the model was built from (Amirzhan's room3d). */
+  inputKey?: string;
 }
 
 /**
@@ -20,6 +22,7 @@ export interface ListingRoom3dPayload {
 @Index("IDX_listings_status_city", ["status", "city"])
 @Index("IDX_listings_lat_lng", ["lat", "lng"])
 @Index("IDX_listings_owner_id", ["ownerId"])
+@Index("IDX_listings_status_submitted", ["status", "submittedAt"])
 export class Listing extends BaseEntity {
   @Column({ name: "owner_id", type: "uuid" })
   ownerId!: string;
@@ -105,4 +108,73 @@ export class Listing extends BaseEntity {
 
   @Column({ name: "published_at", type: "timestamptz", nullable: true })
   publishedAt!: Date | null;
+
+  // ---- Owner wizard & moderation (Amirzhan, migration ExtendListingsForOwner) ----
+  // Drafts keep the raw wizard input in `wizardForm`; the typed columns above hold validated values
+  // (placeholders until submit). Catalog queries only ever read PUBLISHED rows.
+
+  @Column({ name: "draft_step", type: "smallint", default: 0 })
+  draftStep!: number;
+
+  @Column({ name: "wizard_form", type: "jsonb", default: () => "'{}'" })
+  wizardForm!: OwnerWizardForm;
+
+  @Column({ name: "owner_contacts", type: "jsonb", default: () => "'{}'" })
+  ownerContacts!: OwnerContacts;
+
+  /** Ordered photo media ids; index 0 is the cover. `photoUrls`/`coverUrl` are derived from it. */
+  @Column({ name: "media_ids", type: "uuid", array: true, default: () => "'{}'" })
+  mediaIds!: string[];
+
+  @Column({ name: "rejection_reasons", type: "text", array: true, default: () => "'{}'" })
+  rejectionReasons!: string[];
+
+  @Column({ name: "moderator_comment", type: "text", nullable: true })
+  moderatorComment!: string | null;
+
+  @Column({ name: "moderated_by", type: "uuid", nullable: true })
+  moderatedBy!: string | null;
+
+  @Column({ name: "moderated_at", type: "timestamptz", nullable: true })
+  moderatedAt!: Date | null;
+
+  @Column({ name: "submitted_at", type: "timestamptz", nullable: true })
+  submittedAt!: Date | null;
+
+  @Column({ name: "hidden_at", type: "timestamptz", nullable: true })
+  hiddenAt!: Date | null;
+
+  @Column({ name: "rights_confirmed_at", type: "timestamptz", nullable: true })
+  rightsConfirmedAt!: Date | null;
+
+  @Column({ name: "was_published", type: "boolean", default: false })
+  wasPublished!: boolean;
+
+  /** Soft delete: deleted listings are HIDDEN with `deletedAt` set, so catalog never sees them. */
+  @Column({ name: "deleted_at", type: "timestamptz", nullable: true })
+  deletedAt!: Date | null;
+}
+
+/** Raw wizard input exactly as typed (strings), so a draft reopens unchanged. */
+export interface OwnerWizardForm {
+  type?: string;
+  title?: string;
+  city?: string;
+  district?: string;
+  address?: string;
+  area?: string;
+  height?: string;
+  price?: string;
+  minTerm?: string;
+  amen?: string[];
+}
+
+export interface OwnerContacts {
+  owner?: string;
+  phone?: string;
+  email?: string;
+  hours?: string;
+  channels?: string[];
+  access?: string;
+  hidePhone?: boolean;
 }

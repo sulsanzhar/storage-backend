@@ -17,3 +17,6 @@ coverage
 
 # Logs
 *.log
+
+# Uploaded media (MediaService, UPLOAD_DIR)
+uploads/
