@@ -10,11 +10,15 @@ import { type Env, validateEnv } from "./config/env";
 import { DatabaseModule } from "./database/database.module";
 import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { BookingsModule } from "./modules/bookings/bookings.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
 import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { HealthModule } from "./modules/health/health.module";
 import { ListingsModule } from "./modules/listings/listings.module";
+import { PaymentsModule } from "./modules/payments/payments.module";
+import { PayoutsModule } from "./modules/payouts/payouts.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
+import { RentalsModule } from "./modules/rentals/rentals.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { UsersModule } from "./modules/users/users.module";
 
@@ -31,7 +35,6 @@ import { UsersModule } from "./modules/users/users.module";
             level: nodeEnv === "test" ? "silent" : isDev ? "debug" : "info",
             transport: isDev ? { target: "pino-pretty", options: { singleLine: true } } : undefined,
             redact: ["req.headers.authorization", "req.headers.cookie"],
-            // Full headers are too noisy for local work; production keeps them for debugging.
             ...(isDev && {
               serializers: {
                 req: (req: { id: unknown; method: string; url: string }) => ({
@@ -57,6 +60,10 @@ import { UsersModule } from "./modules/users/users.module";
     ReviewsModule,
     PricingModule,
     AssistantModule,
+    BookingsModule,
+    PaymentsModule,
+    RentalsModule,
+    PayoutsModule,
   ],
   providers: [
     // Order matters: rate limit first, then authenticate, then check roles.
