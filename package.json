@@ -28,6 +28,7 @@
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d src/database/data-source.ts",
     "seed": "ts-node src/database/seeds/seed.ts",
+    "seed:catalog": "ts-node src/database/seeds/catalog.seed.ts",
     "typeorm": "typeorm-ts-node-commonjs",
     "prepare": "husky"
   },

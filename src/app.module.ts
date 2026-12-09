@@ -8,8 +8,14 @@ import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { type Env, validateEnv } from "./config/env";
 import { DatabaseModule } from "./database/database.module";
+import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AuthModule } from "./modules/auth/auth.module";
+import { CatalogModule } from "./modules/catalog/catalog.module";
+import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { HealthModule } from "./modules/health/health.module";
+import { ListingsModule } from "./modules/listings/listings.module";
+import { PricingModule } from "./modules/pricing/pricing.module";
+import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { UsersModule } from "./modules/users/users.module";
 
 @Module({
@@ -45,6 +51,12 @@ import { UsersModule } from "./modules/users/users.module";
     HealthModule,
     AuthModule,
     UsersModule,
+    ListingsModule,
+    CatalogModule,
+    FavoritesModule,
+    ReviewsModule,
+    PricingModule,
+    AssistantModule,
   ],
   providers: [
     // Order matters: rate limit first, then authenticate, then check roles.
