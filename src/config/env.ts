@@ -10,7 +10,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   CORS_ORIGINS: z
     .string()
-    .default("http://localhost:3000")
+    .default("http://localhost:3000,http://localhost:5173")
     .transform((value) =>
       value
         .split(",")
@@ -21,6 +21,8 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  TEST_PROVIDERS_MODE: z.enum(["sandbox", "production"]).default("sandbox"),
+  UPLOAD_DIR: z.string().min(1).default("./uploads"),
 
   // Optional AI assistant providers and geocoder config
   GEMINI_API_KEY: optionalEnvString,

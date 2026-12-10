@@ -252,7 +252,7 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
       .get(`/api/v1/owner/listings/${listingId}`)
       .set(as("owner"))
       .expect(200);
-    const signed = listingOf(owned).photos[0].url;
+    const signed = listingOf(owned).photos[0]!.url;
     await http().get(signed).expect(200);
     await http()
       .get(signed.replace(/sig=[^&]+/, "sig=forged"))
@@ -267,7 +267,7 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
     const l = listingOf(res);
     expect(l.currentStep).toBe(2);
     expect(l.photos.map((p) => p.mediaId)).toEqual(media);
-    expect(l.photos[0].isCover).toBe(true);
+    expect(l.photos[0]!.isCover).toBe(true);
     expect(l.check.firstStep).toBe(2);
   });
 
@@ -367,8 +367,8 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
     let res = await http().get("/api/v1/moderation/queue").set(as("admin")).expect(200);
     expect(listingsOf(res).some((l) => l.id === listingId)).toBe(true);
     // Moderator gets signed photo URLs for a private draft
-    const queued = listingsOf(res).find((l) => l.id === listingId);
-    await http().get(queued.photos[0].url).expect(200);
+    const queued = listingsOf(res).find((l) => l.id === listingId)!;
+    await http().get(queued.photos[0]!.url).expect(200);
 
     res = await http()
       .post(`/api/v1/moderation/${listingId}/decision`)
@@ -384,7 +384,7 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
     expect(listingOf(res).status).toBe("REJECTED");
 
     res = await http().get("/api/v1/owner/listings").set(as("owner")).expect(200);
-    const mine = listingsOf(res).find((l) => l.id === listingId);
+    const mine = listingsOf(res).find((l) => l.id === listingId)!;
     expect(mine.moderation.reasons).toEqual(["Неверный адрес"]);
     expect(mine.insights).toEqual(
       expect.objectContaining({ views: 0, requests: [], tenant: null }),
@@ -427,7 +427,7 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
     expect(card.district).toBe("medeu");
     expect(card.type).toBe("GARAGE");
     expect(card.price).toBe(45000);
-    await http().get(card.photoUrls[0]).expect(200); // published photos are public
+    await http().get(card.photoUrls[0]!).expect(200); // published photos are public
 
     const list = await http()
       .get("/api/v1/listings?district=medeu&types=GARAGE&limit=50")

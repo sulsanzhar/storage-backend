@@ -1,14 +1,18 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { HttpStatus, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
-import { type EntityManager, In, IsNull, Repository } from "typeorm";
+import { DataSource, type EntityManager, In, IsNull, Repository } from "typeorm";
 import { AppException } from "../../common/errors/app.exception";
 import { ErrorCode } from "../../common/errors/error-code";
+import type { AuthUser } from "../../common/types/auth-user";
 import type { Env } from "../../config/env";
 import type { MediaBuffer, MediaPort } from "../catalog/ports/integration.ports";
+import { UserRole } from "../users/enums/user-role.enum";
+import { MediaFile, MediaScope, MediaVisibility } from "./entities/media-file.entity";
 import { Media, MediaPurpose } from "./entities/media.entity";
 import { MEDIA_RULES, sniffImageType } from "./media.rules";
 
@@ -30,6 +34,19 @@ export interface MediaDto {
   listingId: string | null;
 }
 
+export class MediaResponseDto {
+  mediaId!: string;
+  url!: string;
+  name!: string;
+  mimeType!: string;
+  size!: number;
+  scope!: MediaScope;
+  visibility!: MediaVisibility;
+}
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+const MAX_CHAT_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
 const EXT: Record<string, string> = {
   "image/jpeg": ".jpg",
   "image/png": ".png",
@@ -39,18 +56,21 @@ const EXT: Record<string, string> = {
 const SIGN_WINDOW_SECONDS = 6 * 3600;
 
 /**
- * Amirzhan's file module. Also bound to Sanzhar's MEDIA_PORT (reviews, assistant).
- * Files live on local disk (`UPLOAD_DIR`, default ./uploads); swap `storageDir` I/O for S3 later.
+ * Unified file module (Amirzhan's listings/review/assistant media + Ramzat's avatar/chat attachments).
+ * Bound to Sanzhar's MEDIA_PORT.
  */
 @Injectable()
 export class MediaService implements MediaPort {
-  private readonly storageDir = process.env.UPLOAD_DIR || join(process.cwd(), "uploads");
+  private readonly storageDir: string;
   private readonly secret: string;
 
   constructor(
     @InjectRepository(Media) private readonly media: Repository<Media>,
+    @InjectRepository(MediaFile) private readonly mediaFiles: Repository<MediaFile>,
+    private readonly dataSource: DataSource,
     config: ConfigService<Env, true>,
   ) {
+    this.storageDir = resolve(process.cwd(), config.get("UPLOAD_DIR", { infer: true }));
     this.secret = config.get("JWT_ACCESS_SECRET", { infer: true });
   }
 
@@ -231,5 +251,129 @@ export class MediaService implements MediaPort {
       }
     }
     return out;
+  }
+
+  // ---------- Avatar & Chat attachments (Ramzat's auth/chats) ----------
+
+  async saveFile(params: {
+    ownerUserId: string;
+    scope: MediaScope;
+    visibility: MediaVisibility;
+    chatId?: string | null;
+    file?: UploadedFileLike;
+  }): Promise<MediaResponseDto> {
+    const { ownerUserId, scope, visibility, chatId = null, file } = params;
+    if (!file) {
+      throw new AppException(HttpStatus.BAD_REQUEST, ErrorCode.BAD_REQUEST, "File is required");
+    }
+
+    if (scope === MediaScope.AVATAR) {
+      if (!["image/jpeg", "image/png"].includes(file.mimetype)) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          ErrorCode.USER_AVATAR_INVALID,
+          "Avatar must be a JPG or PNG image",
+        );
+      }
+      if (file.size > MAX_AVATAR_BYTES) {
+        throw new AppException(
+          HttpStatus.PAYLOAD_TOO_LARGE,
+          ErrorCode.USER_AVATAR_INVALID,
+          "Avatar size must not exceed 5 MB",
+        );
+      }
+    } else if (scope === MediaScope.CHAT_ATTACHMENT && file.size > MAX_CHAT_ATTACHMENT_BYTES) {
+      throw new AppException(
+        HttpStatus.PAYLOAD_TOO_LARGE,
+        ErrorCode.CHAT_ATTACHMENT_TOO_LARGE,
+        "Attachment size must not exceed 20 MB",
+      );
+    }
+
+    await mkdir(this.storageDir, { recursive: true });
+    const ext = extname(file.originalname || "").slice(0, 12);
+    const storedName = `${Date.now()}-${randomUUID()}${ext}`;
+    await writeFile(join(this.storageDir, storedName), file.buffer);
+
+    const saved = await this.mediaFiles.save(
+      this.mediaFiles.create({
+        ownerUserId,
+        scope,
+        visibility,
+        chatId,
+        originalName: file.originalname || storedName,
+        mimeType: file.mimetype || "application/octet-stream",
+        sizeBytes: String(file.size),
+        storagePath: storedName,
+      }),
+    );
+
+    return {
+      mediaId: saved.id,
+      url: `/api/v1/media/${saved.id}`,
+      name: saved.originalName,
+      mimeType: saved.mimeType,
+      size: Number(saved.sizeBytes),
+      scope: saved.scope,
+      visibility: saved.visibility,
+    };
+  }
+
+  async getOwnedMedia(mediaId: string, ownerUserId: string): Promise<MediaFile> {
+    const media = await this.mediaFiles.findOneBy({ id: mediaId });
+    if (!media) {
+      throw AppException.notFound(ErrorCode.MEDIA_NOT_FOUND, "Media file not found");
+    }
+    if (media.ownerUserId !== ownerUserId) {
+      throw AppException.forbidden(ErrorCode.MEDIA_FORBIDDEN, "Cannot attach another user's file");
+    }
+    return media;
+  }
+
+  async attachToChat(mediaId: string, chatId: string): Promise<void> {
+    await this.mediaFiles.update({ id: mediaId }, { chatId });
+  }
+
+  async resolveAuthorizedFile(
+    mediaId: string,
+    viewer: AuthUser | null,
+  ): Promise<{ media: MediaFile; fullPath: string }> {
+    const media = await this.mediaFiles.findOneBy({ id: mediaId });
+    if (!media) {
+      throw AppException.notFound(ErrorCode.MEDIA_NOT_FOUND, "Media file not found");
+    }
+
+    const fullPath = join(this.storageDir, media.storagePath);
+    if (!existsSync(fullPath)) {
+      throw AppException.notFound(ErrorCode.MEDIA_NOT_FOUND, "Media binary missing on disk");
+    }
+
+    if (media.visibility === MediaVisibility.PUBLIC) {
+      return { media, fullPath };
+    }
+
+    if (!viewer) {
+      throw AppException.unauthorized(ErrorCode.UNAUTHORIZED, "Authentication required for media");
+    }
+
+    if (
+      media.ownerUserId === viewer.id ||
+      viewer.role === UserRole.MODERATOR ||
+      viewer.role === UserRole.ADMIN
+    ) {
+      return { media, fullPath };
+    }
+
+    if (media.chatId) {
+      const rows = await this.dataSource.query<Array<{ "?column?": number }>>(
+        "SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2 LIMIT 1",
+        [media.chatId, viewer.id],
+      );
+      if (rows.length > 0) {
+        return { media, fullPath };
+      }
+    }
+
+    throw AppException.forbidden(ErrorCode.MEDIA_FORBIDDEN, "Access to this media file is denied");
   }
 }

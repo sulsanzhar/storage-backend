@@ -7,6 +7,8 @@ export class UserResponseDto {
   firstName!: string;
   lastName!: string;
   phone!: string | null;
+  phoneVerified!: boolean;
+  city!: string;
   avatarUrl!: string | null;
   role!: UserRole;
   createdAt!: Date;
@@ -18,6 +20,8 @@ export class UserResponseDto {
       firstName: user.firstName,
       lastName: user.lastName,
       phone: user.phone,
+      phoneVerified: user.phoneVerified ?? false,
+      city: user.city ?? "Almaty",
       avatarUrl: user.avatarUrl,
       role: user.role,
       createdAt: user.createdAt,

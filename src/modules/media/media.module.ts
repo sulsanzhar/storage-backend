@@ -1,15 +1,16 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { MediaFile } from "./entities/media-file.entity";
 import { Media } from "./entities/media.entity";
 import { MediaService } from "./media.service";
 
 /**
- * File storage service (Amirzhan). HTTP routes (`/media`) live in the owner listings module,
- * because listing photos need listing rules; this module stays dependency-free so
- * IntegrationPortsModule can bind MEDIA_PORT to MediaService without cycles.
+ * Unified file storage module: serves listing/review/assistant media (Amirzhan)
+ * as well as avatar and private chat attachments (Ramzat).
+ * HTTP routes (`/media`) live in `OwnerListingsModule` (`MediaController`).
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([Media])],
+  imports: [TypeOrmModule.forFeature([Media, MediaFile])],
   providers: [MediaService],
   exports: [MediaService],
 })
