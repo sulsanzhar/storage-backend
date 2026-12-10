@@ -1,0 +1,5 @@
+export enum OtpPurpose {
+  LOGIN = "LOGIN",
+  PASSWORD_RESET = "PASSWORD_RESET",
+  PHONE_CHANGE = "PHONE_CHANGE",
+}

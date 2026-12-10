@@ -22,6 +22,12 @@ export class User extends BaseEntity {
   @Column({ type: "varchar", length: 20, unique: true, nullable: true })
   phone!: string | null;
 
+  @Column({ name: "phone_verified", type: "boolean", default: false })
+  phoneVerified!: boolean;
+
+  @Column({ type: "varchar", length: 80, default: "Almaty" })
+  city!: string;
+
   @Column({ name: "avatar_url", type: "varchar", nullable: true })
   avatarUrl!: string | null;
 
@@ -30,6 +36,15 @@ export class User extends BaseEntity {
 
   @Column({ type: "enum", enum: UserStatus, enumName: "user_status", default: UserStatus.ACTIVE })
   status!: UserStatus;
+
+  @Column({ name: "terms_accepted_at", type: "timestamptz", nullable: true })
+  termsAcceptedAt!: Date | null;
+
+  @Column({ name: "last_seen_at", type: "timestamptz", nullable: true })
+  lastSeenAt!: Date | null;
+
+  @Column({ name: "deleted_at", type: "timestamptz", nullable: true })
+  deletedAt!: Date | null;
 
   @OneToMany(() => RefreshToken, (token) => token.user)
   refreshTokens!: RefreshToken[];

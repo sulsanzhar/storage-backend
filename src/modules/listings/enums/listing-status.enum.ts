@@ -1,0 +1,7 @@
+export enum ListingStatus {
+  DRAFT = "DRAFT",
+  MODERATION = "MODERATION",
+  PUBLISHED = "PUBLISHED",
+  REJECTED = "REJECTED",
+  HIDDEN = "HIDDEN",
+}
