@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { IntegrationPortsModule } from "../catalog/ports/integration-ports.module";
 import { StatsModule } from "../catalog/stats.module";
@@ -14,7 +14,7 @@ import { ReviewsService } from "./reviews.service";
     ListingsModule,
     StatsModule,
     UsersModule,
-    IntegrationPortsModule,
+    forwardRef(() => IntegrationPortsModule),
   ],
   controllers: [ReviewsController],
   providers: [ReviewsService],
