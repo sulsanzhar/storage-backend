@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import {
   Body,
   Controller,
@@ -11,6 +12,7 @@ import {
   Query,
   Res,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
@@ -23,6 +25,8 @@ import { Public } from "../../../common/decorators/public.decorator";
 import { AppException } from "../../../common/errors/app.exception";
 import { ErrorCode } from "../../../common/errors/error-code";
 import type { AuthUser } from "../../../common/types/auth-user";
+import { OptionalJwtGuard } from "../../catalog/guards/optional-jwt.guard";
+import { MediaVisibility } from "../../media/entities/media-file.entity";
 import { MediaPurpose } from "../../media/entities/media.entity";
 import { isMediaPurpose, MEDIA_RULES, UPLOAD_HARD_LIMIT } from "../../media/media.rules";
 import { MediaService, type UploadedFileLike } from "../../media/media.service";
@@ -76,16 +80,35 @@ export class MediaController {
     return { media: this.media.toDto(saved) };
   }
 
-  /** Public route: public purposes and published listing photos are open; the rest need a signature. */
+  /** Public route: public purposes and published listing photos are open; the rest need a signature or JWT. */
   @Public()
+  @UseGuards(OptionalJwtGuard)
   @Get(":id")
   async download(
     @Param("id", ParseUUIDPipe) id: string,
     @Query() query: MediaAccessQueryDto,
+    @CurrentUser() viewer: AuthUser | undefined,
     @Res() res: Response,
   ): Promise<void> {
     const m = await this.media.findActive(id);
-    if (!m) throw AppException.notFound(ErrorCode.MEDIA_NOT_FOUND, "Файл не найден");
+    if (!m) {
+      const { media: file, fullPath } = await this.media.resolveAuthorizedFile(id, viewer ?? null);
+      const data = await readFile(fullPath);
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader(
+        "Cache-Control",
+        file.visibility === MediaVisibility.PUBLIC ? "public, max-age=86400" : "private, no-store",
+      );
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (!file.mimeType.startsWith("image/")) {
+        res.setHeader(
+          "Content-Disposition",
+          `inline; filename="${encodeURIComponent(file.originalName)}"`,
+        );
+      }
+      res.send(data);
+      return;
+    }
 
     let isPublic = MEDIA_RULES[m.purpose].isPublic;
     if (!isPublic && m.purpose === MediaPurpose.LISTING && m.listingId) {
