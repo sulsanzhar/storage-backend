@@ -11,10 +11,14 @@ import { DatabaseModule } from "./database/database.module";
 import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { CatalogModule } from "./modules/catalog/catalog.module";
+import { ChatsModule } from "./modules/chats/chats.module";
 import { FavoritesModule } from "./modules/favorites/favorites.module";
 import { HealthModule } from "./modules/health/health.module";
 import { ListingsModule } from "./modules/listings/listings.module";
+import { MediaModule } from "./modules/media/media.module";
+import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PricingModule } from "./modules/pricing/pricing.module";
+import { RealtimeModule } from "./modules/realtime/realtime.module";
 import { ReviewsModule } from "./modules/reviews/reviews.module";
 import { UsersModule } from "./modules/users/users.module";
 
@@ -48,7 +52,9 @@ import { UsersModule } from "./modules/users/users.module";
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
+    RealtimeModule,
     HealthModule,
+    MediaModule,
     AuthModule,
     UsersModule,
     ListingsModule,
@@ -57,6 +63,8 @@ import { UsersModule } from "./modules/users/users.module";
     ReviewsModule,
     PricingModule,
     AssistantModule,
+    NotificationsModule,
+    ChatsModule,
   ],
   providers: [
     // Order matters: rate limit first, then authenticate, then check roles.

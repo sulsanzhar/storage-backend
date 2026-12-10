@@ -4,4 +4,5 @@ import type { UserRole } from "../../modules/users/enums/user-role.enum";
 export interface AuthUser {
   id: string;
   role: UserRole;
+  sessionId?: string;
 }
