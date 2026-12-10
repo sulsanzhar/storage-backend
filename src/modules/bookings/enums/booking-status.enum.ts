@@ -1,0 +1,13 @@
+export enum BookingStatus {
+  PENDING = "PENDING",
+  AWAITING_PAYMENT = "AWAITING_PAYMENT",
+  REJECTED = "REJECTED",
+  CONFIRMED = "CONFIRMED",
+  CANCELLED = "CANCELLED",
+  EXPIRED = "EXPIRED",
+}
+
+export enum BookingDecision {
+  APPROVE = "APPROVE",
+  REJECT = "REJECT",
+}
