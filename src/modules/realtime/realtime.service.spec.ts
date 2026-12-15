@@ -46,4 +46,27 @@ describe("RealtimeService", () => {
     expect(c2).toBe(true);
     expect(service.isUserOnline("user-2")).toBe(false);
   });
+
+  it("closes all SSE channels cleanly on module destroy without emitting session:revoked", async () => {
+    const service = new RealtimeService();
+    const events: MessageEvent[] = [];
+    let completed = false;
+
+    const obs = service.subscribe("user-3", "s3");
+    await Promise.resolve();
+    obs.subscribe({
+      next: (evt) => events.push(evt),
+      complete: () => {
+        completed = true;
+      },
+    });
+
+    service.onModuleDestroy();
+
+    expect(completed).toBe(true);
+    expect(service.isUserOnline("user-3")).toBe(false);
+    expect(events.map((e) => e.data)).toEqual([
+      { type: "connected", userId: "user-3", sessionId: "s3" },
+    ]);
+  });
 });

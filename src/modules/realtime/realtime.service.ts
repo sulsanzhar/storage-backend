@@ -1,4 +1,4 @@
-import { Injectable, type MessageEvent } from "@nestjs/common";
+import { Injectable, type MessageEvent, type OnModuleDestroy } from "@nestjs/common";
 import { Observable, Subject, finalize, interval, map, merge, of, takeUntil } from "rxjs";
 import type { RealtimePayload } from "./realtime.types";
 
@@ -9,8 +9,20 @@ interface ClientChannel {
 }
 
 @Injectable()
-export class RealtimeService {
+export class RealtimeService implements OnModuleDestroy {
   private readonly userChannels = new Map<string, Set<ClientChannel>>();
+
+  onModuleDestroy(): void {
+    for (const set of this.userChannels.values()) {
+      for (const ch of Array.from(set)) {
+        ch.stop$.next();
+        ch.stop$.complete();
+        ch.subject.complete();
+      }
+      set.clear();
+    }
+    this.userChannels.clear();
+  }
 
   subscribe(userId: string, sessionId?: string): Observable<MessageEvent> {
     const subject = new Subject<MessageEvent>();
