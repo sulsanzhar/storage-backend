@@ -7,14 +7,16 @@ describe("RealtimeService", () => {
     const events: MessageEvent[] = [];
     let completed = false;
 
-    service.subscribe("user-1", "sess-1").subscribe({
+    const obs = service.subscribe("user-1", "sess-1");
+    // Simulate async NestJS @Sse subscription (after microtasks)
+    await Promise.resolve();
+    obs.subscribe({
       next: (evt) => events.push(evt),
       complete: () => {
         completed = true;
       },
     });
 
-    await Promise.resolve();
     expect(service.isUserOnline("user-1")).toBe(true);
 
     service.disconnectSession("user-1", "sess-1");
