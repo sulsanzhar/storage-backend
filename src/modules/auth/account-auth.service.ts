@@ -227,6 +227,8 @@ export class AccountAuthService {
       throw AppException.conflict(ErrorCode.USER_PHONE_TAKEN, "Phone number is already in use");
     }
 
+    await this.enforceOtpCooldown(dto.phone, OtpPurpose.PHONE_CHANGE);
+
     const code = String(randomInt(1000, 10000));
     const delivery = this.providers.sendSms(dto.phone, code, dto.simulateError);
 
