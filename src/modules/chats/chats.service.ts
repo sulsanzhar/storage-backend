@@ -139,6 +139,14 @@ export class ChatsService implements OnModuleInit {
       throw AppException.notFound(ErrorCode.USER_NOT_FOUND, "Listing owner not found");
     }
 
+    if (peerUserId === userId) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        ErrorCode.BAD_REQUEST,
+        "Cannot start a chat with yourself",
+      );
+    }
+
     await this.usersService.getById(peerUserId);
 
     // Check if a listing chat between these two participants already exists
@@ -278,11 +286,15 @@ export class ChatsService implements OnModuleInit {
       }),
     );
 
-    // Restore chat visibility for all participants and clear sender draft
+    // Restore chat visibility for all participants; clear sender draft only when text was sent
     await this.participantsRepository.update({ chatId }, { deletedForUserAt: null });
     await this.participantsRepository.update(
       { chatId, userId },
-      { draft: "", lastReadAt: new Date(), lastReadMessageId: msg.id },
+      {
+        ...(text.length > 0 ? { draft: "" } : {}),
+        lastReadAt: new Date(),
+        lastReadMessageId: msg.id,
+      },
     );
     await this.chatsRepository.update({ id: chatId }, { updatedAt: new Date() });
 
@@ -577,7 +589,9 @@ export class ChatsService implements OnModuleInit {
       peerName: isSupport
         ? "Support"
         : peer
-          ? `${peer.firstName} ${peer.lastName.charAt(0)}.`
+          ? peer.lastName
+            ? `${peer.firstName} ${peer.lastName.charAt(0)}.`
+            : peer.firstName
           : "User",
       peerAvatarUrl: peer?.avatarUrl ?? null,
       peerOnline: isSupport ? true : peer ? this.realtimeService.isUserOnline(peer.id) : false,
