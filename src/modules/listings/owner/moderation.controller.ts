@@ -19,10 +19,9 @@ import { ModerationService } from "./moderation.service";
 import { OwnerListingsService } from "./owner-listings.service";
 
 /**
- * Protected moderation API. UserRole has no MODERATOR yet (Ramzat's users module) — ADMIN moderates.
- * When a MODERATOR role is added, extend MODERATION_ROLES only.
+ * Protected moderation API: ADMIN and MODERATOR both moderate listings.
  */
-export const MODERATION_ROLES = [UserRole.ADMIN];
+export const MODERATION_ROLES = [UserRole.ADMIN, UserRole.MODERATOR];
 
 @ApiTags("moderation")
 @ApiBearerAuth()
