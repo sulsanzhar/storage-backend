@@ -1,10 +1,11 @@
 import { Injectable, type MessageEvent } from "@nestjs/common";
-import { Observable, Subject, finalize, interval, map, merge } from "rxjs";
+import { Observable, Subject, finalize, interval, map, merge, takeUntil } from "rxjs";
 import type { RealtimePayload } from "./realtime.types";
 
 interface ClientChannel {
   sessionId?: string;
   subject: Subject<MessageEvent>;
+  stop$: Subject<void>;
 }
 
 @Injectable()
@@ -13,7 +14,8 @@ export class RealtimeService {
 
   subscribe(userId: string, sessionId?: string): Observable<MessageEvent> {
     const subject = new Subject<MessageEvent>();
-    const channel: ClientChannel = { sessionId, subject };
+    const stop$ = new Subject<void>();
+    const channel: ClientChannel = { sessionId, subject, stop$ };
 
     let set = this.userChannels.get(userId);
     if (!set) {
@@ -24,7 +26,9 @@ export class RealtimeService {
 
     // Emit initial connected event asynchronously so subscriber receives it immediately
     queueMicrotask(() => {
-      subject.next({ data: { type: "connected", userId, sessionId: sessionId ?? null } });
+      if (!stop$.closed) {
+        subject.next({ data: { type: "connected", userId, sessionId: sessionId ?? null } });
+      }
     });
 
     const heartbeat$ = interval(25_000).pipe(
@@ -32,14 +36,17 @@ export class RealtimeService {
     );
 
     return merge(subject.asObservable(), heartbeat$).pipe(
+      takeUntil(stop$),
       finalize(() => {
         const current = this.userChannels.get(userId);
-        if (!current) return;
-        current.delete(channel);
-        if (current.size === 0) {
-          this.userChannels.delete(userId);
+        if (current) {
+          current.delete(channel);
+          if (current.size === 0) {
+            this.userChannels.delete(userId);
+          }
         }
-        subject.complete();
+        if (!stop$.closed) stop$.complete();
+        if (!subject.closed) subject.complete();
       }),
     );
   }
@@ -70,6 +77,8 @@ export class RealtimeService {
     for (const ch of Array.from(set)) {
       if (ch.sessionId === sessionId) {
         ch.subject.next({ data: { type: "session:revoked", sessionId } });
+        ch.stop$.next();
+        ch.stop$.complete();
         ch.subject.complete();
         set.delete(ch);
       }
@@ -84,6 +93,8 @@ export class RealtimeService {
     if (!set) return;
     for (const ch of Array.from(set)) {
       ch.subject.next({ data: { type: "session:revoked" } });
+      ch.stop$.next();
+      ch.stop$.complete();
       ch.subject.complete();
     }
     this.userChannels.delete(userId);
