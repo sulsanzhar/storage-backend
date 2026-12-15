@@ -1,5 +1,5 @@
 import { Injectable, type MessageEvent } from "@nestjs/common";
-import { Observable, Subject, finalize, interval, map, merge, takeUntil } from "rxjs";
+import { Observable, Subject, finalize, interval, map, merge, of, takeUntil } from "rxjs";
 import type { RealtimePayload } from "./realtime.types";
 
 interface ClientChannel {
@@ -24,18 +24,16 @@ export class RealtimeService {
     }
     set.add(channel);
 
-    // Emit initial connected event asynchronously so subscriber receives it immediately
-    queueMicrotask(() => {
-      if (!stop$.closed) {
-        subject.next({ data: { type: "connected", userId, sessionId: sessionId ?? null } });
-      }
+    // Cold observable emits as soon as NestJS @Sse() actually subscribes to the stream
+    const connected$ = of<MessageEvent>({
+      data: { type: "connected", userId, sessionId: sessionId ?? null },
     });
 
     const heartbeat$ = interval(25_000).pipe(
       map((): MessageEvent => ({ type: "ping", data: { ts: Date.now() } })),
     );
 
-    return merge(subject.asObservable(), heartbeat$).pipe(
+    return merge(connected$, subject.asObservable(), heartbeat$).pipe(
       takeUntil(stop$),
       finalize(() => {
         const current = this.userChannels.get(userId);
