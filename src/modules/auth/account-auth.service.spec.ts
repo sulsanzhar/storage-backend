@@ -123,4 +123,14 @@ describe("AccountAuthService", () => {
       service.socialLogin(SocialProvider.APPLE, { simulateError: true }, {}),
     ).rejects.toMatchObject({ response: { code: ErrorCode.AUTH_SOCIAL_PROVIDER_ERROR } });
   });
+
+  it("enforces OTP cooldown on phone change requests", async () => {
+    usersService.getById.mockResolvedValue(makeUser());
+    usersService.findByPhone.mockResolvedValue(null);
+    otpRepo.findOne.mockResolvedValue({ createdAt: new Date() });
+
+    await expect(
+      service.requestPhoneChange("user-1", { phone: "+77019998877" }),
+    ).rejects.toMatchObject({ response: { code: ErrorCode.AUTH_OTP_COOLDOWN } });
+  });
 });
