@@ -69,4 +69,13 @@ describe("estimateSpaceFit", () => {
     const large = estimateSpaceFit("пять шкафов, два дивана, три кровати, 30 коробок");
     expect(large?.recommendedTypes).toEqual([ListingType.GARAGE, ListingType.BOX]);
   });
+
+  it("extracts clean item labels and ignores unrelated area/price numbers in full sentences", () => {
+    const result = estimateSpaceFit(
+      "Нужен тёплый бокс в Медеуском районе на 5 м2 для велосипеда и 6 коробок до 35000 тенге",
+    );
+    expect(result).not.toBeNull();
+    expect(result!.rows[0]).toMatchObject({ label: "Велосипед", volume: 1.2 });
+    expect(result!.rows[1]).toMatchObject({ label: "Коробки × 6", volume: 0.9 });
+  });
 });

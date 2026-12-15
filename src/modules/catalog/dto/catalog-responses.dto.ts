@@ -29,6 +29,10 @@ export class MapPinDto {
   lng!: number;
   price!: number;
   type!: ListingType;
+  title!: string;
+  area!: number;
+  district!: string;
+  coverUrl!: string | null;
 }
 
 export class CatalogFacetsResponseDto {

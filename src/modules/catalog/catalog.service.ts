@@ -132,7 +132,17 @@ export class CatalogService {
     const needEstimate = query.need?.trim() ? estimateSpaceFit(query.need.trim()) : null;
     const qb = this.buildFilteredQuery(query, needEstimate?.low);
     const rows = await qb
-      .select(["l.id", "l.lat", "l.lng", "l.priceMonthly", "l.type"])
+      .select([
+        "l.id",
+        "l.lat",
+        "l.lng",
+        "l.priceMonthly",
+        "l.type",
+        "l.title",
+        "l.area",
+        "l.district",
+        "l.coverUrl",
+      ])
       .take(500)
       .getMany();
 
@@ -142,6 +152,10 @@ export class CatalogService {
       lng: row.lng,
       price: row.priceMonthly,
       type: row.type,
+      title: row.title,
+      area: row.area,
+      district: row.district,
+      coverUrl: row.coverUrl,
     }));
   }
 

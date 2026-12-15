@@ -19,30 +19,31 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
 
 interface ItemPattern {
   re: RegExp;
+  label: string;
   volume: number;
   defaultCount?: number;
 }
 
 const ITEMS: readonly ItemPattern[] = [
-  { re: /диван/, volume: 2.5 },
-  { re: /шкаф/, volume: 2.4 },
-  { re: /коробк|короб/, volume: 0.15 },
-  { re: /стиральн/, volume: 0.6 },
-  { re: /велосипед|велик/, volume: 1.2 },
-  { re: /холодильник/, volume: 1 },
-  { re: /кроват|матрас/, volume: 2 },
-  { re: /комод/, volume: 0.8 },
-  { re: /тумб/, volume: 0.4 },
-  { re: /стол(?!ь)/, volume: 0.8 },
-  { re: /стул/, volume: 0.3 },
-  { re: /кресл/, volume: 0.9 },
-  { re: /телевизор/, volume: 0.2 },
-  { re: /чемодан/, volume: 0.15 },
-  { re: /шин|колес|резин/, volume: 0.12, defaultCount: 4 },
-  { re: /лыж|сноуборд/, volume: 0.2 },
-  { re: /коляск/, volume: 0.4 },
-  { re: /мотоцикл|скутер/, volume: 3 },
-  { re: /мешк|сумк/, volume: 0.1 },
+  { re: /диван/, label: "Диван", volume: 2.5 },
+  { re: /шкаф/, label: "Шкаф", volume: 2.4 },
+  { re: /коробк|короб/, label: "Коробки", volume: 0.15 },
+  { re: /стиральн/, label: "Стиральная машина", volume: 0.6 },
+  { re: /велосипед|велик/, label: "Велосипед", volume: 1.2 },
+  { re: /холодильник/, label: "Холодильник", volume: 1 },
+  { re: /кроват|матрас/, label: "Кровать / матрас", volume: 2 },
+  { re: /комод/, label: "Комод", volume: 0.8 },
+  { re: /тумб/, label: "Тумба", volume: 0.4 },
+  { re: /стол(?!ь)/, label: "Стол", volume: 0.8 },
+  { re: /стул/, label: "Стулья", volume: 0.3 },
+  { re: /кресл/, label: "Кресло", volume: 0.9 },
+  { re: /телевизор/, label: "Телевизор", volume: 0.2 },
+  { re: /чемодан/, label: "Чемоданы", volume: 0.15 },
+  { re: /шин|колес|резин/, label: "Шины / колёса", volume: 0.12, defaultCount: 4 },
+  { re: /лыж|сноуборд/, label: "Лыжи / сноуборд", volume: 0.2 },
+  { re: /коляск/, label: "Коляска", volume: 0.4 },
+  { re: /мотоцикл|скутер/, label: "Мотоцикл / скутер", volume: 3 },
+  { re: /мешк|сумк/, label: "Мешки / сумки", volume: 0.1 },
 ];
 
 const CEILING = 2.2;
@@ -69,6 +70,41 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+function extractAdjacentCount(lower: string, item: ItemPattern): number {
+  const match = item.re.exec(lower);
+  if (!match) return item.defaultCount ?? 1;
+
+  // Inspect up to 3 words immediately preceding the item keyword so unrelated numbers
+  // like "5 м2" or "35000 тенге" are never mistaken for the item count.
+  const before = lower.slice(0, match.index).trim();
+  const prevTokens = before ? before.split(/\s+/).slice(-3) : [];
+  const lastToken = prevTokens[prevTokens.length - 1] ?? "";
+  const secondLast = prevTokens[prevTokens.length - 2] ?? "";
+
+  if (/^\d+$/.test(lastToken)) {
+    return Math.max(1, Number(lastToken));
+  }
+  if (/^(шт\.?|штук|штуки)$/.test(lastToken) && /^\d+$/.test(secondLast)) {
+    return Math.max(1, Number(secondLast));
+  }
+  for (let i = prevTokens.length - 1; i >= 0; i--) {
+    const token = prevTokens[i]!;
+    if (NUMBER_WORDS[token] !== undefined) {
+      return NUMBER_WORDS[token];
+    }
+  }
+  return item.defaultCount ?? 1;
+}
+
+function formatItemLabel(part: string, item: ItemPattern, count: number): string {
+  const words = part.trim().split(/\s+/);
+  const looksLikeSentence =
+    words.length > 4 ||
+    /район|тенге|₸|м2|м²|бокс|гараж|кладов|нужен|нужна|нужно|до\s+\d/i.test(part);
+  if (!looksLikeSentence) return capitalize(part);
+  return count > 1 ? `${item.label} × ${count}` : item.label;
+}
+
 /**
  * Estimates required storage area (low..high m^2) and volume (m^3) from a free-text list of items.
  * Mirrors the frontend spaceFit.js calculation so search "what to store" and assistant fallback agree.
@@ -85,15 +121,11 @@ export function estimateSpaceFit(text: string): SpaceFitEstimate | null {
     const item = ITEMS.find((candidate) => candidate.re.test(lower));
     if (!item) continue;
 
-    const numMatch = lower.match(/(\d+)/);
-    const word = lower.split(/\s+/).find((token) => NUMBER_WORDS[token] !== undefined);
-    const count = numMatch
-      ? Number(numMatch[1])
-      : word !== undefined
-        ? (NUMBER_WORDS[word] ?? 1)
-        : (item.defaultCount ?? 1);
-
-    items.push({ label: capitalize(part), volume: +(item.volume * count).toFixed(1) });
+    const count = extractAdjacentCount(lower, item);
+    items.push({
+      label: formatItemLabel(part, item, count),
+      volume: +(item.volume * count).toFixed(1),
+    });
   }
 
   if (items.length === 0) return null;
