@@ -129,7 +129,7 @@ export class ChatsService implements OnModuleInit {
         snapshot = snapshot ?? {
           title: listing.title,
           address: listing.address,
-          price: `${listing.priceMonthly} KZT / mo`,
+          price: `${listing.priceMonthly.toLocaleString("ru-RU").replace(/\u00A0/g, " ")} ₸ / мес`,
           img: listing.coverUrl ?? undefined,
         };
       }
@@ -210,8 +210,8 @@ export class ChatsService implements OnModuleInit {
         senderType: MessageSenderType.SYSTEM,
         systemKind: SystemMessageKind.INFO,
         body: snapshot?.title
-          ? `Conversation started for "${snapshot.title}"`
-          : "Conversation started",
+          ? `Вы начали диалог по объявлению «${snapshot.title}»`
+          : "Диалог начат",
       }),
     );
 
@@ -322,7 +322,7 @@ export class ChatsService implements OnModuleInit {
     if (peerIds.length > 0) {
       const preview =
         text ||
-        (attachment?.mimeType.startsWith("image/") ? "Photo" : `File: ${attachment?.name ?? ""}`);
+        (attachment?.mimeType.startsWith("image/") ? "Фото" : `Файл: ${attachment?.name ?? ""}`);
       await this.notificationsService.emitDomainEvent({
         eventId: `chat-msg:${msg.id}`,
         eventType: "chat.message.created",
@@ -331,9 +331,9 @@ export class ChatsService implements OnModuleInit {
         notification: {
           kind: NotificationKind.MESSAGE,
           category: NotificationCategory.MESSAGES,
-          title: `New message from ${sender.firstName}`,
+          title: `Новое сообщение от ${sender.firstName}`,
           body: preview.slice(0, 140),
-          actionLabel: "Open chat",
+          actionLabel: "Открыть чат",
           actionTo: `/messages?chat=${chatId}`,
           actionPrimary: false,
         },
@@ -439,9 +439,9 @@ export class ChatsService implements OnModuleInit {
         notification: {
           kind: NotificationKind.SYSTEM,
           category: NotificationCategory.MESSAGES,
-          title: "New chat report",
+          title: "Новая жалоба в чате",
           body: dto.reason,
-          actionLabel: "Open",
+          actionLabel: "Открыть",
           actionTo: "/messages",
         },
       });
@@ -535,7 +535,7 @@ export class ChatsService implements OnModuleInit {
         senderUserId: supportUser?.id ?? null,
         senderType: supportUser ? MessageSenderType.USER : MessageSenderType.SYSTEM,
         systemKind: supportUser ? null : SystemMessageKind.INFO,
-        body: "Welcome to Storage Spaces Support. How can we help you?",
+        body: "Добро пожаловать в службу поддержки Storage Spaces. Чем мы можем вам помочь?",
       }),
     );
 
@@ -587,12 +587,12 @@ export class ChatsService implements OnModuleInit {
       kind: selfPart.chat.kind,
       peerUserId: peer?.id ?? null,
       peerName: isSupport
-        ? "Support"
+        ? "Поддержка"
         : peer
           ? peer.lastName
             ? `${peer.firstName} ${peer.lastName.charAt(0)}.`
             : peer.firstName
-          : "User",
+          : "Пользователь",
       peerAvatarUrl: peer?.avatarUrl ?? null,
       peerOnline: isSupport ? true : peer ? this.realtimeService.isUserOnline(peer.id) : false,
       peerLastSeenAt: peer?.lastSeenAt ?? null,
