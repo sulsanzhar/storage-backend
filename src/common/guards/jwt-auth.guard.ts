@@ -23,6 +23,9 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
   }
 
   override handleRequest<TUser>(error: unknown, user: TUser | false): TUser {
+    if (error instanceof AppException) {
+      throw error;
+    }
     if (error || !user) {
       throw AppException.unauthorized(ErrorCode.UNAUTHORIZED, "Authentication required");
     }
