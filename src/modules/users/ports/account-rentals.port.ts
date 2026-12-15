@@ -28,7 +28,7 @@ export class DefaultAccountRentalsPort implements AccountRentalsPort {
       SELECT COUNT(*)::int AS cnt
       FROM rentals
       WHERE (tenant_id = $1 OR owner_id = $1)
-        AND status IN ('PENDING', 'APPROVED', 'CONFIRMED', 'ACTIVE', 'PAID')
+        AND status IN ('UPCOMING', 'ACTIVE')
         AND (end_date IS NULL OR end_date >= CURRENT_DATE)
       `,
       [userId],
