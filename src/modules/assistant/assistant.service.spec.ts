@@ -224,5 +224,44 @@ describe("AssistantModule", () => {
       expect(response.fit?.high).toBe(4);
       expect(response.found.length).toBeGreaterThan(0);
     });
+
+    it("asks for size clarification on initial request without explicit dimensions", async () => {
+      const service = createAssistantService();
+      const response = await service.ask("user-1", {
+        text: "диван и 10 коробок",
+      });
+
+      expect(response.needsClarification).toBe(true);
+      expect(response.clarificationQuestion).toBeTruthy();
+      expect(response.clarificationItems).toEqual(["Диван", "10 коробок"]);
+    });
+
+    it("skips clarification when user already specified dimensions or floor area", async () => {
+      const service = createAssistantService();
+      const withBoxDims = await service.ask("user-1", {
+        text: "10 коробок 40x40x60 см и диван 2.2 м",
+      });
+      const withArea = await service.ask("user-1", {
+        text: "диван и 10 коробок, нужно 6 м²",
+      });
+
+      expect(withBoxDims.needsClarification).toBe(false);
+      expect(withBoxDims.clarificationQuestion).toBeNull();
+      expect(withBoxDims.clarificationItems).toEqual([]);
+      expect(withArea.needsClarification).toBe(false);
+      expect(withArea.clarificationQuestion).toBeNull();
+    });
+
+    it("completes without clarification when clarification text is provided", async () => {
+      const service = createAssistantService();
+      const response = await service.ask("user-1", {
+        text: "10 коробок и диван",
+        clarification: "коробки примерно 50x40x40 см, диван длина 2 м",
+      });
+
+      expect(response.needsClarification).toBe(false);
+      expect(response.clarificationQuestion).toBeNull();
+      expect(response.clarificationItems).toEqual([]);
+    });
   });
 });

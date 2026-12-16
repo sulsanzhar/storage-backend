@@ -32,6 +32,39 @@ const CEILING = 2.2;
 const AISLE = 0.415;
 const DEFAULT_RADIUS_KM = 5;
 
+const EXPLICIT_DIMENSION_PATTERNS = [
+  /(?:^|[\s,(~≈])\d+(?:[.,]\d+)?\s*(?:м2|м²|кв\.?\s*м\w*|квадрат\w*|m2|sqm)(?=$|[\s.,;!?)-])/iu,
+  /(?:^|[\s,(~≈])\d+(?:[.,]\d+)?\s*(?:м3|м³|куб\w*|m3)(?=$|[\s.,;!?)-])/iu,
+  /\d+(?:[.,]\d+)?\s*[xх×*]\s*\d+(?:[.,]\d+)?(?:\s*[xх×*]\s*\d+(?:[.,]\d+)?)?/iu,
+  /\d+(?:[.,]\d+)?\s*(?:см|мм|cm|mm)(?=$|[\s.,;!?)-])/iu,
+  /\d+(?:[.,]\d+)?\s*(?:м|метр\w*)(?=$|[\s.,;!?)-])/iu,
+  /(?:длин\w*|ширин\w*|высот\w*|глубин\w*|размер\w*|габарит\w*|площад\w*)\s*[:~≈-]?\s*(?:от|до|около)?\s*\d+/iu,
+];
+
+function hasExplicitSizeInText(text: string): boolean {
+  return EXPLICIT_DIMENSION_PATTERNS.some((re) => re.test(text));
+}
+
+function defaultClarificationQuestion(
+  language: "ru" | "kk" | "en",
+  itemNames: readonly string[],
+): string {
+  const sample = itemNames.slice(0, 3).join(", ");
+  if (language === "kk") {
+    return sample
+      ? `Дәлірек есептеу үшін мына заттардың (${sample}) шамамен өлшемін (мысалы, қорап өлшемі см-мен) немесе қажетті ауданды (м²) нақтылаңыз.`
+      : "Дәлірек есептеу үшін заттардың шамамен өлшемін немесе қажетті ауданды (м²) нақтылаңыз.";
+  }
+  if (language === "en") {
+    return sample
+      ? `To calculate the space more accurately, please clarify the approximate dimensions of ${sample} (for example, box size in cm) or the area in m².`
+      : "To calculate the space more accurately, please specify approximate item dimensions or desired floor area in m².";
+  }
+  return sample
+    ? `Чтобы точнее рассчитать площадь, уточните примерные размеры (${sample} — например, габариты коробок в см или длину мебели) либо желаемую квадратуру в м².`
+    : "Чтобы точнее рассчитать площадь, уточните примерные размеры коробок/вещей или желаемую квадратуру в м².";
+}
+
 @Injectable()
 export class AssistantService {
   constructor(
@@ -54,8 +87,13 @@ export class AssistantService {
       );
     }
 
+    const clarification = dto.clarification?.trim() || "";
+    const effectiveText = clarification
+      ? `${text}\nУточнение по размерам и площади от пользователя: ${clarification}`
+      : text;
+
     const notes: AssistantNoteCode[] = [];
-    const llmOutcome = await this.llmProviders.parseRequest(text);
+    const llmOutcome = await this.llmProviders.parseRequest(effectiveText);
     const ai: NormalizedAiResult | null = llmOutcome.ai;
 
     if (llmOutcome.errorCode) {
@@ -84,7 +122,28 @@ export class AssistantService {
       ai.items = [...ai.items, ...photoItems].slice(0, 30);
     }
 
-    const fit = this.buildFit(ai, text, photoItems);
+    const fit = this.buildFit(ai, effectiveText, photoItems);
+    const itemNames = (ai?.items ?? [])
+      .map((item) => item.name)
+      .filter(Boolean)
+      .concat(
+        ai?.items?.length
+          ? []
+          : (fit?.rows ?? []).filter((row) => !row.isAisle).map((row) => row.label),
+      );
+    const hasSize =
+      Boolean(clarification) ||
+      Boolean(ai?.hasExplicitSize) ||
+      (ai?.minArea ?? 0) > 0 ||
+      hasExplicitSizeInText(effectiveText);
+
+    const needsClarification =
+      !dto.skipClarification && !clarification && itemNames.length > 0 && !hasSize;
+    const clarificationQuestion = needsClarification
+      ? ai?.clarificationQuestion || defaultClarificationQuestion(ai?.language ?? "ru", itemNames)
+      : null;
+    const clarificationItems = needsClarification ? itemNames.slice(0, 6) : [];
+
     const origin = await this.resolveOrigin(dto, ai, notes);
     const baseRadius =
       dto.radiusKm ?? (ai?.radiusKm && ai.radiusKm > 0 ? ai.radiusKm : DEFAULT_RADIUS_KM);
@@ -146,6 +205,9 @@ export class AssistantService {
       radius: effectiveRadius,
       found,
       notes: Array.from(new Set(notes)),
+      needsClarification,
+      clarificationQuestion,
+      clarificationItems,
     };
   }
 
