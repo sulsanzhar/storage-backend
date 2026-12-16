@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -21,6 +22,8 @@ import { ListingType } from "../../listings/enums/listing-type.enum";
 import { UserRole } from "../../users/enums/user-role.enum";
 import { UserStatus } from "../../users/enums/user-status.enum";
 
+const ASSIGNABLE_ROLES = [UserRole.USER, UserRole.MODERATOR, UserRole.ADMIN] as const;
+
 export class AdminUsersQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
@@ -28,7 +31,7 @@ export class AdminUsersQueryDto extends PaginationQueryDto {
   q?: string;
 
   @IsOptional()
-  @IsEnum(UserRole)
+  @IsIn(ASSIGNABLE_ROLES)
   role?: UserRole;
 
   @IsOptional()
@@ -67,7 +70,7 @@ export class AdminUpdateUserDto {
   city?: string;
 
   @IsOptional()
-  @IsEnum(UserRole)
+  @IsIn(ASSIGNABLE_ROLES)
   role?: UserRole;
 
   @IsOptional()
