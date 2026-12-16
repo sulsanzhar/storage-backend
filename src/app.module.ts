@@ -8,6 +8,7 @@ import { JwtAuthGuard } from "./common/guards/jwt-auth.guard";
 import { RolesGuard } from "./common/guards/roles.guard";
 import { type Env, validateEnv } from "./config/env";
 import { DatabaseModule } from "./database/database.module";
+import { AdminModule } from "./modules/admin/admin.module";
 import { AssistantModule } from "./modules/assistant/assistant.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { BookingsModule } from "./modules/bookings/bookings.module";
@@ -74,6 +75,7 @@ import { UsersModule } from "./modules/users/users.module";
     PayoutsModule,
     NotificationsModule,
     ChatsModule,
+    AdminModule,
   ],
   providers: [
     // Order matters: rate limit first, then authenticate, then check roles.
