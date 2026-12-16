@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsNumber,
   IsOptional,
   IsString,
@@ -55,4 +56,13 @@ export class AssistantRequestDto {
   @ArrayMaxSize(5)
   @IsUUID("4", { each: true })
   photoMediaIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  clarification?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  skipClarification?: boolean;
 }

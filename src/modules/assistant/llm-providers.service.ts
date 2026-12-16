@@ -81,6 +81,8 @@ const RESPONSE_SCHEMA = {
     "radius_km",
     "summary",
     "tip",
+    "has_explicit_size",
+    "clarification_question",
   ],
   properties: {
     language: { type: "string", enum: ["ru", "kk", "en"] },
@@ -114,10 +116,12 @@ const RESPONSE_SCHEMA = {
     radius_km: { type: "number" },
     summary: { type: "string" },
     tip: { type: "string" },
+    has_explicit_size: { type: "boolean" },
+    clarification_question: { type: "string" },
   },
 };
 
-const SYSTEM_PROMPT = `Ты — ассистент сервиса аренды мест хранения в Алматы. Пользователь одним сообщением описывает, что хочет хранить и какие у него пожелания. Разбери запрос в JSON по схеме.
+const SYSTEM_PROMPT = `Ты — ассистент сервиса аренды мест хранения в Алматы. Пользователь описывает, что хочет хранить и какие у него пожелания. Разбери запрос в JSON по схеме.
 
 - language: язык запроса (ru — русский, kk — казахский, en — английский).
 - items: каждая вещь отдельно; name — коротко, на языке запроса, с количеством («2 шкафа»); count — количество; volume_m3 — общий объём всех штук этой вещи с упаковкой (диван ≈ 2.5, шкаф ≈ 2.4, коробка ≈ 0.15, стиральная машина ≈ 0.6, велосипед ≈ 1.2, холодильник ≈ 1, кровать или матрас ≈ 2, комплект из 4 шин ≈ 0.5). Если вещей нет — пустой массив.
@@ -128,7 +132,9 @@ const SYSTEM_PROMPT = `Ты — ассистент сервиса аренды �
 - location: место в Алматы, рядом с которым искать, переписанное по-русски для геокодера. Если места нет или «рядом со мной» — пустая строка.
 - radius_km: радиус в км, если назван, иначе 0.
 - summary: одно-два предложения на языке запроса — что понял и что будем искать.
-- tip: один практичный совет на языке запроса.`;
+- tip: один практичный совет на языке запроса.
+- has_explicit_size: true, если пользователь сам указал точные габариты/размеры вещей (например: 40x40x60 см, длина 2 м), объём в м³ или желаемую площадь помещения в м². Если названы только предметы без размеров/квадратуры — false.
+- clarification_question: если items не пустой и has_explicit_size = false, напиши 1–2 коротких вежливых вопроса на языке запроса: попроси уточнить примерные размеры коробок/вещей (например, в см или м) или ориентировочную квадратуру (м²). Если has_explicit_size = true или items пустой — верни пустую строку "".`;
 
 const VALID_LANGS = new Set(["ru", "kk", "en"]);
 const VALID_AMENITIES = new Set<string>(Object.values(ListingAmenity));
@@ -211,6 +217,11 @@ export function normalizeAiPayload(raw: unknown): NormalizedAiResult {
     radiusKm: Math.min(50, positiveNum(obj.radius_km ?? obj.radiusKm)),
     summary: cleanStr(obj.summary).slice(0, 500),
     tip: cleanStr(obj.tip).slice(0, 300),
+    hasExplicitSize: Boolean(obj.has_explicit_size ?? obj.hasExplicitSize),
+    clarificationQuestion: cleanStr(obj.clarification_question ?? obj.clarificationQuestion).slice(
+      0,
+      400,
+    ),
   };
 }
 

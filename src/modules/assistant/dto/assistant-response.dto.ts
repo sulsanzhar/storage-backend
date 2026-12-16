@@ -29,6 +29,8 @@ export interface NormalizedAiResult {
   radiusKm: number;
   summary: string;
   tip: string;
+  hasExplicitSize: boolean;
+  clarificationQuestion: string;
 }
 
 export interface AssistantFitDto {
@@ -62,4 +64,7 @@ export class AssistantResponseDto {
   radius!: number;
   found!: AssistantFoundListingDto[];
   notes!: AssistantNoteCode[];
+  needsClarification!: boolean;
+  clarificationQuestion!: string | null;
+  clarificationItems!: string[];
 }
