@@ -6,6 +6,7 @@ import { MediaService } from "../media/media.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { RealtimeService } from "../realtime/realtime.service";
 import { UsersService } from "../users/users.service";
+import { UserRole } from "../users/enums/user-role.enum";
 import { ChatsService } from "./chats.service";
 import { Chat } from "./entities/chat.entity";
 import { ChatMessage } from "./entities/chat-message.entity";
@@ -170,5 +171,83 @@ describe("ChatsService", () => {
       { chatId: "chat-1", userId: "user-1" },
       expect.objectContaining({ draft: "" }),
     );
+  });
+
+  it("assigns MODERATOR for support chats and falls back to ADMIN when none exists", async () => {
+    const qb = {
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(null),
+    };
+    chatsRepo.createQueryBuilder.mockReturnValue(qb);
+    chatsRepo.save.mockResolvedValue({ id: "chat-sup-1" });
+    chatsRepo.existsBy.mockResolvedValue(true);
+    messagesRepo.save.mockResolvedValue({});
+    messagesRepo.find.mockResolvedValue([]);
+
+    const supportChatMeta = {
+      id: "chat-sup-1",
+      kind: ChatKind.SUPPORT,
+      listingId: null,
+      bookingId: null,
+      listingSnapshot: null,
+      updatedAt: new Date(),
+    };
+    const makeSelfPart = (userId: string) => ({
+      chatId: "chat-sup-1",
+      userId,
+      archived: false,
+      draft: "",
+      lastReadAt: null,
+      chat: supportChatMeta,
+    });
+
+    // 1) Picks MODERATOR when available (skipping caller if needed)
+    usersService.findByRole.mockResolvedValueOnce([
+      { id: "mod-1", firstName: "Dana", lastName: "O" },
+    ]);
+    participantsRepo.findOne.mockResolvedValueOnce(makeSelfPart("user-1")).mockResolvedValueOnce({
+      chatId: "chat-sup-1",
+      userId: "mod-1",
+      lastReadAt: null,
+      user: { id: "mod-1", firstName: "Dana", lastName: "O", avatarUrl: null, lastSeenAt: null },
+    });
+
+    const withMod = await service.openChat("user-1", { kind: ChatKind.SUPPORT });
+    expect(usersService.findByRole).toHaveBeenCalledWith(UserRole.MODERATOR);
+    expect(withMod.peerUserId).toBe("mod-1");
+    expect(participantsRepo.create).toHaveBeenCalledWith({
+      chatId: "chat-sup-1",
+      userId: "mod-1",
+      participantRole: ParticipantRole.SUPPORT,
+    });
+
+    // 2) Falls back to ADMIN when no other MODERATOR exists
+    jest.clearAllMocks();
+    chatsRepo.createQueryBuilder.mockReturnValue(qb);
+    chatsRepo.save.mockResolvedValue({ id: "chat-sup-1" });
+    chatsRepo.existsBy.mockResolvedValue(true);
+    messagesRepo.save.mockResolvedValue({});
+    messagesRepo.find.mockResolvedValue([]);
+    usersService.findByRole
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "admin-1", firstName: "Admin", lastName: "Storage" }]);
+    participantsRepo.findOne.mockResolvedValueOnce(makeSelfPart("user-1")).mockResolvedValueOnce({
+      chatId: "chat-sup-1",
+      userId: "admin-1",
+      lastReadAt: null,
+      user: {
+        id: "admin-1",
+        firstName: "Admin",
+        lastName: "Storage",
+        avatarUrl: null,
+        lastSeenAt: null,
+      },
+    });
+
+    const withAdmin = await service.openChat("user-1", { kind: ChatKind.SUPPORT });
+    expect(usersService.findByRole).toHaveBeenNthCalledWith(1, UserRole.MODERATOR);
+    expect(usersService.findByRole).toHaveBeenNthCalledWith(2, UserRole.ADMIN);
+    expect(withAdmin.peerUserId).toBe("admin-1");
   });
 });

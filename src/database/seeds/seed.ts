@@ -42,14 +42,6 @@ async function main(): Promise<void> {
       phoneVerified: true,
       role: UserRole.MODERATOR,
     },
-    {
-      email: "support@storage.local",
-      firstName: "Storage",
-      lastName: "Support",
-      phone: "+77000000001",
-      phoneVerified: true,
-      role: UserRole.SUPPORT,
-    },
   ];
 
   for (const account of accounts) {

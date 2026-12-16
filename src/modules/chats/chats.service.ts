@@ -504,8 +504,11 @@ export class ChatsService implements OnModuleInit {
       return this.buildChatDto(existing.id, userId);
     }
 
-    const supportAgents = await this.usersService.findByRole(UserRole.SUPPORT);
-    const supportUser = supportAgents[0] ?? null;
+    const moderators = await this.usersService.findByRole(UserRole.MODERATOR);
+    const supportUser =
+      moderators.find((u) => u.id !== userId) ??
+      (await this.usersService.findByRole(UserRole.ADMIN)).find((u) => u.id !== userId) ??
+      null;
 
     const chat = await this.chatsRepository.save(
       this.chatsRepository.create({ kind: ChatKind.SUPPORT }),
