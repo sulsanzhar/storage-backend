@@ -11,7 +11,6 @@ import { ListingAccessType } from "../src/modules/listings/enums/listing-access-
 import { ListingStatus } from "../src/modules/listings/enums/listing-status.enum";
 import { ListingType } from "../src/modules/listings/enums/listing-type.enum";
 
-// Requires a running PostgreSQL database (`npm run db:up` or local Postgres) + `DATABASE_URL` from .env.
 describe("Catalog, Favorites, Reviews, Pricing & Assistant (e2e)", () => {
   let app: INestApplication<App>;
   let dataSource: DataSource;
@@ -26,10 +25,9 @@ describe("Catalog, Favorites, Reviews, Pricing & Assistant (e2e)", () => {
 
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
-
     dataSource = app.get(DataSource);
     await dataSource.runMigrations();
+    await app.init();
 
     const registerRes = await request(app.getHttpServer())
       .post("/api/v1/auth/register")
@@ -216,7 +214,84 @@ describe("Catalog, Favorites, Reviews, Pricing & Assistant (e2e)", () => {
       .expect(204);
   });
 
+  it("charges once and serializes renewal against a competing booking", async () => {
+    const server = app.getHttpServer();
+    const register = async (prefix: string) => {
+      const res = await request(server)
+        .post("/api/v1/auth/register")
+        .send({
+          email: prefix + email,
+          password: "Password123!",
+          firstName: "Alex",
+          lastName: "Test",
+        })
+        .expect(201);
+      return "Bearer " + (res.body as AuthResponseDto).accessToken;
+    };
+    const tenant = await register("tenant");
+    const competitor = await register("other");
+    const post = (path: string, body: object, auth = tenant) =>
+      request(server)
+        .post("/api/v1/" + path)
+        .set("Authorization", auth)
+        .send(body);
+    const startDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const input = { listingId: publishedListingId, startDate, months: 1, agreeToContract: true };
+    const booking = (await post("bookings", input).expect(201)).body as {
+      id: string;
+      endDate: string;
+    };
+    const payment = {
+      bookingId: booking.id,
+      method: "CARD_3DS",
+      idempotencyKey: crypto.randomUUID(),
+    };
+    const paid = (await post("payments", payment).expect(201)).body as {
+      rentalId: string;
+      status: string;
+    };
+    expect(paid.status).toBe("PAID");
+    expect(paid.rentalId).toBeTruthy();
+    expect((await post("payments", payment).expect(201)).body).toEqual(paid);
+    await post("rentals/lifecycle/tick", {}).expect(403);
+    const results = await Promise.all([
+      post("rentals/" + paid.rentalId + "/extend", { months: 1 }),
+      post("bookings", { ...input, startDate: booking.endDate }, competitor),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const winner = results.findIndex((r) => r.status === 201);
+    const next = results[winner]?.body as { id: string };
+    const auth = winner === 0 ? tenant : competitor;
+    await post("payments", { ...payment, bookingId: next.id }, auth).expect(409);
+    const renewal = await post(
+      "payments",
+      { ...payment, bookingId: next.id, idempotencyKey: crypto.randomUUID() },
+      auth,
+    ).expect(201);
+    expect(renewal.body).toMatchObject({ status: "PAID" });
+    expect((renewal.body as { rentalId: string }).rentalId).toBeTruthy();
+    await request(server)
+      .get("/api/v1/rentals/" + paid.rentalId)
+      .set("Authorization", tenant)
+      .expect(200)
+      .expect((res) => {
+        expect(res.body).toMatchObject({ endDate: booking.endDate });
+      });
+  });
   it("POST /api/v1/price-estimates validates input and returns Ridge estimate when trained", async () => {
+    const repo = dataSource.getRepository(Listing);
+    const sample = await repo.findOneByOrFail({ id: publishedListingId });
+    await repo.save(
+      Array.from({ length: 30 }, (_, i) =>
+        repo.create({
+          ...sample,
+          id: crypto.randomUUID(),
+          title: `Training box ${i}`,
+          area: i + 2,
+          priceMonthly: 8000 + 2000 * i,
+        }),
+      ),
+    );
     const server = app.getHttpServer();
     await request(server)
       .post("/api/v1/price-estimates")

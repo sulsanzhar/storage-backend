@@ -36,22 +36,22 @@ Seeded accounts (password `Password123!`): `admin@storage.local` (admin), `user@
 
 ## Scripts
 
-| Command                                                        | Description                                 |
-| -------------------------------------------------------------- | ------------------------------------------- |
-| `npm run start:dev`                                            | Start in watch mode                         |
-| `npm run build`                                                | Compile to `dist/`                          |
-| `npm run start:prod`                                           | Run the compiled build                      |
-| `npm run lint`                                                 | ESLint                                      |
-| `npm run typecheck`                                            | TypeScript check without emitting           |
-| `npm run format`                                               | Format with Prettier                        |
-| `npm test`                                                     | Unit tests                                  |
-| `npm run test:e2e`                                             | HTTP tests against the database from `.env` |
-| `npm run db:up` / `db:down`                                    | Start / stop local PostgreSQL and MinIO     |
-| `npm run migration:generate -- src/database/migrations/<Name>` | Generate a migration from entity changes    |
-| `npm run migration:run`                                        | Apply pending migrations                    |
-| `npm run migration:revert`                                     | Roll back the last migration                |
-| `npm run migration:show`                                       | List migrations and their status            |
-| `npm run seed`                                                 | Insert test data                            |
+| Command                                                        | Description                               |
+| -------------------------------------------------------------- | ----------------------------------------- |
+| `npm run start:dev`                                            | Start in watch mode                       |
+| `npm run build`                                                | Compile to `dist/`                        |
+| `npm run start:prod`                                           | Run the compiled build                    |
+| `npm run lint`                                                 | ESLint                                    |
+| `npm run typecheck`                                            | TypeScript check without emitting         |
+| `npm run format`                                               | Format with Prettier                      |
+| `npm test`                                                     | Unit tests                                |
+| `npm run test:e2e`                                             | HTTP tests in a disposable local database |
+| `npm run db:up` / `db:down`                                    | Start / stop local PostgreSQL and MinIO   |
+| `npm run migration:generate -- src/database/migrations/<Name>` | Generate a migration from entity changes  |
+| `npm run migration:run`                                        | Apply pending migrations                  |
+| `npm run migration:revert`                                     | Roll back the last migration              |
+| `npm run migration:show`                                       | List migrations and their status          |
+| `npm run seed`                                                 | Insert test data                          |
 
 After `git init`, run `npm run prepare` once to install the pre-commit hook.
 
@@ -122,11 +122,28 @@ All codes are listed in `src/common/errors/error-code.ts`.
 
 ## Roadmap
 
-Planned features: listings and search, bookings, payments, reviews, messages, notifications,
-favorites, admin panel and the AI Space Fit Agent. Each gets its own module in `src/modules/` when
-work on it starts.
+The API includes owner listings, media uploads, moderation, bookings, rentals,
+reviews, favorites, messaging, notifications and the AI assistant.
 
 Planned infrastructure, added when a feature needs it: S3 uploads (MinIO), Redis + BullMQ for
 background jobs, Socket.IO for chat, a real payment provider, a production Dockerfile and CI.
 
 Project rules for contributors are in [`AGENTS.md`](AGENTS.md).
+
+## Isolated integration tests
+
+Run `npm run test:e2e` with TEST_DATABASE_URL set to a local PostgreSQL connection
+whose role can connect to postgres and create databases. Otherwise the runner
+uses local DATABASE_URL connection details. Tests run against a fresh database
+that the runner drops on completion. Uploaded test files use a temporary path.
+
+## Booking and payment rules
+
+A pending request holds dates for 24 hours. After approval, the tenant has 15
+minutes to pay. Instant bookings start the payment window at creation.
+Renewals create a separate booking and require payment. Automatic renewal
+and live payment processing are disabled. DEMO_PAYMENTS_ENABLED defaults to
+false and is allowed only outside production with sandbox providers.
+
+The glob and minimatch overrides cover the CLI and test dependencies.
+Recheck these pins after upgrading Jest and the Nest CLI.

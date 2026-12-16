@@ -110,5 +110,10 @@ export class GeocoderService {
       }
     }
     this.cache.set(key, { value, expiresAt: now + CACHE_TTL_MS });
+    while (this.cache.size > 1000) {
+      const oldest = this.cache.keys().next().value;
+      if (oldest === undefined) break;
+      this.cache.delete(oldest);
+    }
   }
 }
