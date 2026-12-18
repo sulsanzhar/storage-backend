@@ -1,11 +1,10 @@
 import { forwardRef, Inject, Injectable, Optional } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { DataSource, In, Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 import { AppException } from "../../common/errors/app.exception";
 import { ErrorCode } from "../../common/errors/error-code";
-import { addMonthsIso, computeDiscountRate } from "../bookings/bookings.service";
-import { Booking } from "../bookings/entities/booking.entity";
-import { BookingStatus } from "../bookings/enums/booking-status.enum";
+import { BookingsService } from "../bookings/bookings.service";
+import type { BookingResponseDto } from "../bookings/dto/booking.dto";
 import type { RentalForReview, RentalsReviewPort } from "../catalog/ports/integration.ports";
 import { Listing } from "../listings/entities/listing.entity";
 import { ListingsService } from "../listings/listings.service";
@@ -46,7 +45,7 @@ export class RentalsService implements RentalsReviewPort {
     private readonly receiptsRepo: Repository<Receipt>,
     private readonly listingsService: ListingsService,
     private readonly usersService: UsersService,
-    private readonly dataSource: DataSource,
+    private readonly bookingsService: BookingsService,
     @Optional()
     @Inject(forwardRef(() => ReviewsService))
     private readonly reviewsService?: ReviewsService,
@@ -191,7 +190,13 @@ export class RentalsService implements RentalsReviewPort {
         "Only the tenant can change auto-renew settings",
       );
     }
-    rental.autoRenew = autoRenew;
+    if (autoRenew) {
+      throw AppException.conflict(
+        ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
+        "Automatic charging is not configured",
+      );
+    }
+    rental.autoRenew = false;
     await this.rentalsRepo.save(rental);
     return this.getRentalById(tenantId, rental.id);
   }
@@ -200,83 +205,34 @@ export class RentalsService implements RentalsReviewPort {
     tenantId: string,
     rentalId: string,
     dto: ExtendRentalDto,
-  ): Promise<RentalResponseDto> {
-    const months = dto.months ?? 1;
-
-    await this.dataSource.transaction(async (manager) => {
-      const rental = await manager
-        .createQueryBuilder(Rental, "r")
-        .setLock("pessimistic_write")
-        .where("r.id = :id", { id: rentalId })
-        .getOne();
-
-      if (!rental) {
-        throw AppException.notFound(ErrorCode.RENTAL_NOT_FOUND, "Rental not found");
-      }
-      if (rental.tenantId !== tenantId) {
-        throw AppException.forbidden(
-          ErrorCode.RENTAL_ACCESS_DENIED,
-          "Only the tenant can extend this rental",
-        );
-      }
-      if (rental.status === RentalStatus.CANCELLED) {
-        throw AppException.conflict(
-          ErrorCode.RENTAL_NOT_EXTENDABLE,
-          "Cancelled rentals cannot be extended",
-        );
-      }
-
-      const listing = await manager.findOne(Listing, { where: { id: rental.listingId } });
-      if (!listing) {
-        throw AppException.notFound(ErrorCode.LISTING_NOT_FOUND, "Listing not found");
-      }
-
-      const currentEnd = String(rental.endDate).slice(0, 10);
-      const newEnd = addMonthsIso(currentEnd, months);
-
-      const conflict = await manager
-        .createQueryBuilder(Booking, "b")
-        .where("b.listing_id = :listingId", { listingId: rental.listingId })
-        .andWhere("b.id != :ownBookingId", { ownBookingId: rental.bookingId })
-        .andWhere("b.status IN (:...statuses)", {
-          statuses: [
-            BookingStatus.PENDING,
-            BookingStatus.AWAITING_PAYMENT,
-            BookingStatus.CONFIRMED,
-          ],
-        })
-        .andWhere("b.start_date < :newEnd", { newEnd })
-        .andWhere("b.end_date > :currentEnd", { currentEnd })
-        .getExists();
-
-      if (conflict) {
-        throw AppException.conflict(
-          ErrorCode.BOOKING_DATES_UNAVAILABLE,
-          "Dates for extension are already booked",
-        );
-      }
-
-      const base = listing.priceMonthly * months;
-      const discount = Math.round(base * computeDiscountRate(months));
-      const extensionCost = base - discount;
-
-      rental.endDate = newEnd;
-      rental.months += months;
-      rental.paidAmount += extensionCost;
-      if (rental.status === RentalStatus.COMPLETED) {
-        rental.status = RentalStatus.ACTIVE;
-        rental.completedAt = null;
-      }
-
-      await manager.save(Rental, rental);
+  ): Promise<BookingResponseDto> {
+    const rental = await this.rentalsRepo.findOne({ where: { id: rentalId, tenantId } });
+    if (!rental) {
+      throw AppException.notFound(ErrorCode.RENTAL_NOT_FOUND, "Rental not found");
+    }
+    if (
+      resolveLiveStatus(rental) === RentalStatus.CANCELLED ||
+      resolveLiveStatus(rental) === RentalStatus.COMPLETED
+    ) {
+      throw AppException.conflict(
+        ErrorCode.RENTAL_NOT_EXTENDABLE,
+        "Only current or upcoming rentals can be extended",
+      );
+    }
+    // Renewal is a separate booking: the existing paid period never changes before payment.
+    return this.bookingsService.createBooking(tenantId, {
+      listingId: rental.listingId,
+      startDate: String(rental.endDate).slice(0, 10),
+      months: dto.months ?? 1,
+      agreeToContract: true,
+      autoRenew: false,
+      savePaymentMethod: false,
     });
-
-    return this.getRentalById(tenantId, rentalId);
   }
 
   /**
    * Lifecycle sweep: marks ended rentals COMPLETED, emits 3-day-before-end reminder & review
-   * invitation timestamps, and processes test monthly auto-renewal when dates are available.
+   * invitation timestamps. Automatic charges require a payment provider.
    */
   async runLifecycleSweep(): Promise<{
     completedCount: number;
@@ -295,21 +251,11 @@ export class RentalsService implements RentalsReviewPort {
     let completedCount = 0;
     let remindedCount = 0;
     let reviewInvitedCount = 0;
-    let autoRenewedCount = 0;
+    const autoRenewedCount = 0;
 
     for (const r of activeOrUpcoming) {
       const end = String(r.endDate).slice(0, 10);
       const start = String(r.startDate).slice(0, 10);
-
-      if (r.autoRenew && end <= today) {
-        try {
-          await this.extendRental(r.tenantId, r.id, { months: 1 });
-          autoRenewedCount += 1;
-          continue;
-        } catch {
-          // If next month is unavailable, fall through and complete the rental.
-        }
-      }
 
       if (end <= today) {
         r.status = RentalStatus.COMPLETED;

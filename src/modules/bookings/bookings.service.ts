@@ -19,12 +19,7 @@ import type {
 } from "./dto/booking.dto";
 import { Booking } from "./entities/booking.entity";
 import { BookingDecision, BookingStatus } from "./enums/booking-status.enum";
-
-const BLOCKING_BOOKING_STATUSES: readonly BookingStatus[] = [
-  BookingStatus.PENDING,
-  BookingStatus.AWAITING_PAYMENT,
-  BookingStatus.CONFIRMED,
-];
+import { holdCutoffs, holdExpired, LIVE_BOOKING_SQL } from "./booking-hold";
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -44,7 +39,11 @@ export function parseIsoDate(iso: string): Date {
 
 export function addMonthsIso(iso: string, months: number): string {
   const d = parseIsoDate(iso);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
   d.setUTCMonth(d.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
   return toIsoDate(d);
 }
 
@@ -214,7 +213,7 @@ export class BookingsService implements AvailabilityPort {
       const overlapping = await manager
         .createQueryBuilder(Booking, "b")
         .where("b.listing_id = :listingId", { listingId: listing.id })
-        .andWhere("b.status IN (:...statuses)", { statuses: BLOCKING_BOOKING_STATUSES })
+        .andWhere(LIVE_BOOKING_SQL, holdCutoffs())
         .andWhere("b.start_date < :endDate", { endDate })
         .andWhere("b.end_date > :startDate", { startDate })
         .getExists();
@@ -249,8 +248,8 @@ export class BookingsService implements AvailabilityPort {
         status,
         instantBooking: listing.instantBooking,
         contractAcceptedAt: new Date(),
-        savePaymentMethod: Boolean(dto.savePaymentMethod),
-        autoRenew: Boolean(dto.autoRenew),
+        savePaymentMethod: false,
+        autoRenew: false,
         tenantFullName: dto.tenantFullName?.trim() || null,
         tenantIin: dto.tenantIin?.trim() || null,
         tenantPhone: dto.tenantPhone?.trim() || null,
@@ -279,7 +278,7 @@ export class BookingsService implements AvailabilityPort {
       );
     }
 
-    if (booking.status !== BookingStatus.PENDING) {
+    if (booking.status !== BookingStatus.PENDING || holdExpired(booking)) {
       throw AppException.conflict(
         ErrorCode.BOOKING_INVALID_STATE,
         "Only pending bookings can be approved or rejected",
@@ -293,8 +292,18 @@ export class BookingsService implements AvailabilityPort {
     booking.decisionAt = new Date();
     booking.decisionNote = dto.note?.trim() || null;
 
-    const updated = await this.bookingsRepo.save(booking);
-    return this.toDto(updated);
+    const result = await this.bookingsRepo.update(
+      { id: booking.id, status: BookingStatus.PENDING },
+      {
+        status: booking.status,
+        decisionAt: booking.decisionAt,
+        decisionNote: booking.decisionNote,
+      },
+    );
+    if (result.affected !== 1) {
+      throw AppException.conflict(ErrorCode.BOOKING_INVALID_STATE, "Booking was already decided");
+    }
+    return this.toDto(booking);
   }
 
   async getMyBookings(tenantId: string): Promise<BookingResponseDto[]> {
@@ -324,14 +333,12 @@ export class BookingsService implements AvailabilityPort {
   private async findBlockingRanges(
     listingId: string,
   ): Promise<Array<{ startDate: string; endDate: string }>> {
-    const rows = await this.bookingsRepo.find({
-      where: {
-        listingId,
-        status: In([...BLOCKING_BOOKING_STATUSES]),
-      },
-      order: { startDate: "ASC" },
-      select: { startDate: true, endDate: true },
-    });
+    const rows = await this.bookingsRepo
+      .createQueryBuilder("b")
+      .where("b.listing_id = :listingId", { listingId })
+      .andWhere(LIVE_BOOKING_SQL, holdCutoffs())
+      .orderBy("b.start_date", "ASC")
+      .getMany();
     return rows.map((r) => ({
       startDate: String(r.startDate).slice(0, 10),
       endDate: String(r.endDate).slice(0, 10),

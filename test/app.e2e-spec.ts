@@ -8,7 +8,6 @@ import { configureApp } from "../src/app.setup";
 import type { ErrorResponse } from "../src/common/errors/all-exceptions.filter";
 import type { AuthResponseDto } from "../src/modules/auth/dto/auth-response.dto";
 
-// Requires a running database (`npm run db:up`); uses DATABASE_URL from .env.
 describe("App (e2e)", () => {
   let app: INestApplication<App>;
   const email = `e2e-${Date.now()}@example.com`;
@@ -18,8 +17,8 @@ describe("App (e2e)", () => {
 
     app = moduleRef.createNestApplication();
     configureApp(app);
-    await app.init();
     await app.get(DataSource).runMigrations();
+    await app.init();
   });
 
   afterAll(async () => {

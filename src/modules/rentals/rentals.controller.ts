@@ -1,5 +1,8 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { UserRole } from "../users/enums/user-role.enum";
+import type { BookingResponseDto } from "../bookings/dto/booking.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 import {
   ExtendRentalDto,
@@ -48,11 +51,12 @@ export class RentalsController {
     @CurrentUser() user: AuthUser,
     @Param("id", ParseUUIDPipe) id: string,
     @Body() dto: ExtendRentalDto,
-  ): Promise<RentalResponseDto> {
+  ): Promise<BookingResponseDto> {
     return this.rentalsService.extendRental(user.id, id, dto);
   }
 
   @Post("rentals/lifecycle/tick")
+  @Roles(UserRole.ADMIN)
   runLifecycleSweep(): Promise<{
     completedCount: number;
     remindedCount: number;

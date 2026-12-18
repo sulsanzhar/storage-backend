@@ -1,5 +1,8 @@
 import { randomInt } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Env } from "../../config/env";
+import { holdExpired } from "../bookings/booking-hold";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, Repository } from "typeorm";
 import { AppException } from "../../common/errors/app.exception";
@@ -44,12 +47,33 @@ export class PaymentsService {
     @InjectRepository(Payment)
     private readonly paymentsRepo: Repository<Payment>,
     private readonly dataSource: DataSource,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async processPayment(userId: string, dto: ProcessPaymentDto): Promise<PaymentResponseDto> {
+    if (
+      !this.config.get("DEMO_PAYMENTS_ENABLED", { infer: true }) ||
+      this.config.get("NODE_ENV", { infer: true }) === "production"
+    ) {
+      throw AppException.conflict(
+        ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
+        "Payment provider is not configured",
+      );
+    }
     const action = dto.action ?? PaymentAction.CONFIRM;
 
     return this.dataSource.transaction(async (manager) => {
+      const snapshot = await manager.findOne(Booking, {
+        where: { id: dto.bookingId, tenantId: userId },
+      });
+      if (!snapshot) {
+        throw AppException.notFound(ErrorCode.BOOKING_NOT_FOUND, "Booking not found");
+      }
+      await manager
+        .createQueryBuilder(Listing, "l")
+        .setLock("pessimistic_write")
+        .where("l.id = :id", { id: snapshot.listingId })
+        .getOne();
       const booking = await manager
         .createQueryBuilder(Booking, "b")
         .setLock("pessimistic_write")
@@ -67,12 +91,26 @@ export class PaymentsService {
         );
       }
 
-      // Idempotency: if a payment with this key or for this booking is already PAID, return existing rental & receipt.
+      // Serialize the globally unique key as well as the listing before inserting a payment.
+      await manager.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        dto.idempotencyKey,
+      ]);
+      const keyedPayment = await manager.findOne(Payment, {
+        where: { idempotencyKey: dto.idempotencyKey },
+      });
+      if (
+        keyedPayment &&
+        (keyedPayment.bookingId !== booking.id ||
+          keyedPayment.userId !== userId ||
+          keyedPayment.amount !== booking.totalAmount)
+      ) {
+        throw AppException.conflict(
+          ErrorCode.PAYMENT_IDEMPOTENCY_CONFLICT,
+          "Payment key belongs to a different request",
+        );
+      }
       const existingPaid = await manager.findOne(Payment, {
-        where: [
-          { idempotencyKey: dto.idempotencyKey, status: PaymentStatus.PAID },
-          { bookingId: booking.id, status: PaymentStatus.PAID },
-        ],
+        where: { bookingId: booking.id, userId, status: PaymentStatus.PAID },
       });
 
       if (existingPaid) {
@@ -83,7 +121,7 @@ export class PaymentsService {
         return this.toDto(existingPaid, rental?.id ?? null, receipt?.receiptNumber ?? null);
       }
 
-      if (booking.status !== BookingStatus.AWAITING_PAYMENT) {
+      if (booking.status !== BookingStatus.AWAITING_PAYMENT || holdExpired(booking)) {
         throw AppException.conflict(
           ErrorCode.BOOKING_INVALID_STATE,
           "Booking is not awaiting payment",
@@ -91,8 +129,22 @@ export class PaymentsService {
       }
 
       let payment = dto.paymentId
-        ? await manager.findOne(Payment, { where: { id: dto.paymentId, bookingId: booking.id } })
-        : await manager.findOne(Payment, { where: { idempotencyKey: dto.idempotencyKey } });
+        ? await manager.findOne(Payment, {
+            where: { id: dto.paymentId, bookingId: booking.id, userId },
+          })
+        : keyedPayment;
+      if (dto.paymentId && (!payment || payment.idempotencyKey !== dto.idempotencyKey)) {
+        throw AppException.conflict(
+          ErrorCode.PAYMENT_IDEMPOTENCY_CONFLICT,
+          "Payment does not match the request",
+        );
+      }
+      if (payment && payment.method !== dto.method && action !== PaymentAction.SWITCH_METHOD) {
+        throw AppException.conflict(
+          ErrorCode.PAYMENT_IDEMPOTENCY_CONFLICT,
+          "Use switch_method to change payment method",
+        );
+      }
 
       if (!payment) {
         const isQr = dto.method === PaymentMethod.KASPI_QR || dto.method === PaymentMethod.HALYK_QR;
@@ -119,6 +171,8 @@ export class PaymentsService {
       }
 
       if (action === PaymentAction.CANCEL) {
+        booking.status = BookingStatus.CANCELLED;
+        await manager.save(Booking, booking);
         payment.status = PaymentStatus.CANCELLED;
         payment.failureReason = "Cancelled by user";
         const saved = await manager.save(Payment, payment);
@@ -228,7 +282,7 @@ export class PaymentsService {
         }),
       );
 
-      const receiptNumber = `${now.getUTCFullYear()}-${String(randomInt(10000, 99999))}`;
+      const receiptNumber = payment.id.replaceAll("-", "");
       const tenantAddress = listing ? `${listing.city}, ${listing.address}` : null;
 
       const receipt = await manager.save(

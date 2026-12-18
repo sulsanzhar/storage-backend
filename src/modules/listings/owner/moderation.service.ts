@@ -84,6 +84,9 @@ export class ModerationService {
         lock: { mode: "pessimistic_write" },
       });
       if (!l) throw AppException.notFound(ErrorCode.LISTING_NOT_FOUND, "Объявление не найдено");
+      if (l.ownerId === moderator.id) {
+        throw AppException.forbidden(ErrorCode.FORBIDDEN, "Cannot moderate your own listing");
+      }
       if (l.status !== ListingStatus.MODERATION) {
         throw AppException.conflict(
           ErrorCode.LISTING_NOT_IN_MODERATION,

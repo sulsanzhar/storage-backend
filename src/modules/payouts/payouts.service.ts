@@ -1,4 +1,6 @@
 import { HttpStatus, Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import type { Env } from "../../config/env";
 import { InjectRepository } from "@nestjs/typeorm";
 import { DataSource, Repository } from "typeorm";
 import { AppException } from "../../common/errors/app.exception";
@@ -23,6 +25,7 @@ export class PayoutsService {
     @InjectRepository(Payout)
     private readonly payoutsRepo: Repository<Payout>,
     private readonly dataSource: DataSource,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async listMethods(userId: string): Promise<PayoutMethodResponseDto[]> {
@@ -110,6 +113,15 @@ export class PayoutsService {
   }
 
   async releasePayoutForRental(ownerId: string, rentalId: string): Promise<PayoutResponseDto> {
+    if (
+      !this.config.get("DEMO_PAYMENTS_ENABLED", { infer: true }) ||
+      this.config.get("NODE_ENV", { infer: true }) === "production"
+    ) {
+      throw AppException.conflict(
+        ErrorCode.PAYMENT_PROVIDER_UNAVAILABLE,
+        "Payout provider is not configured",
+      );
+    }
     const payout = await this.payoutsRepo.findOne({ where: { rentalId, ownerId } });
     if (!payout) {
       throw AppException.notFound(ErrorCode.RENTAL_NOT_FOUND, "Payout for rental not found");

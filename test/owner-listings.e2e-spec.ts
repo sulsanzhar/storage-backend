@@ -364,6 +364,18 @@ describe("Owner listings, media, room3d & moderation (e2e)", () => {
       .expect(403);
     await http().get("/api/v1/moderation/queue").set(as("owner")).expect(403);
 
+    await dataSource.query("UPDATE users SET role = 'MODERATOR' WHERE id = $1", [ids.owner]);
+    const moderator = await http()
+      .post("/api/v1/auth/login")
+      .send({ email: emails.owner, password: "Password123!" })
+      .expect(200);
+    await http()
+      .post("/api/v1/moderation/" + listingId + "/decision")
+      .set("Authorization", "Bearer " + (moderator.body as AuthResponseDto).accessToken)
+      .send({ decision: "approve" })
+      .expect(403);
+    await dataSource.query("UPDATE users SET role = 'USER' WHERE id = $1", [ids.owner]);
+
     let res = await http().get("/api/v1/moderation/queue").set(as("admin")).expect(200);
     expect(listingsOf(res).some((l) => l.id === listingId)).toBe(true);
     // Moderator gets signed photo URLs for a private draft

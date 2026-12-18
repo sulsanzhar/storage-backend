@@ -21,6 +21,10 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().positive().default(900),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
+  DEMO_PAYMENTS_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   TEST_PROVIDERS_MODE: z.enum(["sandbox", "production"]).default("sandbox"),
   UPLOAD_DIR: z.string().min(1).default("./uploads"),
 
@@ -44,6 +48,12 @@ export function validateEnv(config: Record<string, unknown>): Env {
   const result = envSchema.safeParse(config);
   if (!result.success) {
     throw new Error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
+  }
+  if (
+    result.data.DEMO_PAYMENTS_ENABLED &&
+    (result.data.NODE_ENV === "production" || result.data.TEST_PROVIDERS_MODE === "production")
+  ) {
+    throw new Error("Demo payments must be disabled in production");
   }
   return result.data;
 }

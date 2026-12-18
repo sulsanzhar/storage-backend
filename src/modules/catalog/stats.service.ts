@@ -72,6 +72,11 @@ export class StatsService {
       }
     }
     this.viewDedupe.set(dedupeKey, now);
+    while (this.viewDedupe.size > 20_000) {
+      const oldest = this.viewDedupe.keys().next().value;
+      if (oldest === undefined) break;
+      this.viewDedupe.delete(oldest);
+    }
 
     await this.ensureRow(listingId);
     await this.statsRepo

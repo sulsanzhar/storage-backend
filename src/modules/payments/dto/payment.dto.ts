@@ -1,4 +1,13 @@
-import { IsBoolean, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
+import {
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+} from "class-validator";
 import { PaymentAction, PaymentMethod, PaymentStatus } from "../enums/payment.enum";
 
 export class ProcessPaymentDto {
@@ -17,6 +26,7 @@ export class ProcessPaymentDto {
   action?: PaymentAction;
 
   @IsString()
+  @IsNotEmpty()
   @MaxLength(120)
   idempotencyKey!: string;
 
@@ -33,6 +43,7 @@ export class ProcessPaymentDto {
   @IsOptional()
   @IsString()
   @MaxLength(32)
+  @IsIn(["success", "declined", "insufficient", "otp_failed", "expired"])
   outcome?: "success" | "declined" | "insufficient" | "otp_failed" | "expired";
 
   @IsOptional()
