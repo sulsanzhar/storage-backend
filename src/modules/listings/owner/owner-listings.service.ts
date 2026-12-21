@@ -8,6 +8,12 @@ import { StatsService } from "../../catalog/stats.service";
 import { Media, MediaPurpose } from "../../media/entities/media.entity";
 import { LISTING_MAX_PHOTOS, LISTING_MIN_PHOTOS } from "../../media/media.rules";
 import { type MediaDto, MediaService, type UploadedFileLike } from "../../media/media.service";
+import {
+  NotificationCategory,
+  NotificationKind,
+} from "../../notifications/enums/notification.enum";
+import { NotificationsService } from "../../notifications/notifications.service";
+import { UserRole } from "../../users/enums/user-role.enum";
 import { UsersService } from "../../users/users.service";
 import { Listing } from "../entities/listing.entity";
 import { ListingStatus } from "../enums/listing-status.enum";
@@ -112,6 +118,7 @@ export class OwnerListingsService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly mediaService: MediaService,
     private readonly usersService: UsersService,
+    private readonly notificationsService: NotificationsService,
     private readonly statsService: StatsService,
     private readonly vision: RoomVisionService,
     @Inject(OWNER_RENTALS_PORT) private readonly rentals: OwnerRentalsPort,
@@ -530,7 +537,7 @@ export class OwnerListingsService {
   // ---------- lifecycle ----------
 
   async submit(user: AuthUser, id: string, confirmRights: boolean): Promise<OwnerListingDto> {
-    return this.dataSource.transaction(async (manager) => {
+    const dto = await this.dataSource.transaction(async (manager) => {
       const l = await this.findOwned(manager, user, id, true);
       if (l.status === ListingStatus.MODERATION) {
         throw AppException.conflict(
@@ -582,6 +589,36 @@ export class OwnerListingsService {
       this.syncPhotoColumns(l);
       return this.toDto(await manager.getRepository(Listing).save(l), manager);
     });
+
+    // Notify all MODERATOR and ADMIN accounts that a listing arrived in moderation queue
+    try {
+      const [moderators, admins] = await Promise.all([
+        this.usersService.findByRole(UserRole.MODERATOR),
+        this.usersService.findByRole(UserRole.ADMIN),
+      ]);
+      const recipientIds = Array.from(new Set([...moderators, ...admins].map((u) => u.id)));
+      if (recipientIds.length > 0) {
+        await this.notificationsService.emitDomainEvent({
+          eventId: `listing-submitted:${dto.id}:${dto.submittedAt?.getTime() ?? Date.now()}`,
+          eventType: "listing.submitted",
+          sourceModule: "owner-listings",
+          targetUserIds: recipientIds,
+          notification: {
+            kind: NotificationKind.SYSTEM,
+            category: NotificationCategory.LISTINGS,
+            title: "Новое объявление на модерации",
+            body: dto.form.title || "Проверьте новое объявление в очереди модерации",
+            actionLabel: "Открыть модерацию",
+            actionTo: "/moderation",
+            actionPrimary: true,
+          },
+        });
+      }
+    } catch {
+      // Do not fail submission if notification dispatch fails
+    }
+
+    return dto;
   }
 
   async hide(user: AuthUser, id: string): Promise<OwnerListingDto> {

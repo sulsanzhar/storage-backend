@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { StatsModule } from "../../catalog/stats.module";
 import { MediaModule } from "../../media/media.module";
+import { NotificationsModule } from "../../notifications/notifications.module";
 import { UsersModule } from "../../users/users.module";
 import { Listing } from "../entities/listing.entity";
 import { ListingModel } from "./entities/listing-model.entity";
@@ -22,6 +23,7 @@ import { RoomVisionService } from "./room-vision.service";
   imports: [
     TypeOrmModule.forFeature([Listing, ListingModel, ListingModerationLog]),
     MediaModule,
+    NotificationsModule,
     UsersModule,
     StatsModule,
   ],
