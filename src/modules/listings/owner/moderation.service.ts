@@ -45,14 +45,14 @@ export class ModerationService {
   }
 
   async queue(status: "MODERATION" | "PUBLISHED" | "REJECTED" = "MODERATION") {
-    const rows = await this.dataSource.getRepository(Listing).find({
+    const [rows, total] = await this.dataSource.getRepository(Listing).findAndCount({
       where: { status: status as ListingStatus, deletedAt: IsNull() },
       order: status === "MODERATION" ? { submittedAt: "ASC" } : { updatedAt: "DESC" },
-      take: 100,
+      take: 500,
     });
     const listings = [];
     for (const row of rows) listings.push(await this.withOwner(await this.owner.toDto(row)));
-    return { listings, reasons: REJECT_REASONS };
+    return { listings, total, reasons: REJECT_REASONS };
   }
 
   async getOne(id: string) {
