@@ -87,7 +87,9 @@ export class RentalsService implements RentalsReviewPort {
     const listingMap = new Map(listings.map((l) => [l.id, l]));
 
     const ownerIds = Array.from(new Set(rows.map((r) => r.ownerId)));
-    const owners = await Promise.all(ownerIds.map((id) => this.usersService.getById(id)));
+    const owners = await Promise.all(
+      ownerIds.map((id) => this.usersService.getById(id).catch(() => null)),
+    );
     const ownerMap = new Map(
       owners.filter((u): u is NonNullable<typeof u> => u !== null).map((u) => [u.id, u]),
     );
@@ -114,7 +116,7 @@ export class RentalsService implements RentalsReviewPort {
 
     const receipt = await this.receiptsRepo.findOne({ where: { rentalId: rental.id } });
     const listing = await this.listingsService.findPublishedById(rental.listingId);
-    const owner = await this.usersService.getById(rental.ownerId);
+    const owner = await this.usersService.getById(rental.ownerId).catch(() => null);
     const reviewMap = this.reviewsService
       ? await this.reviewsService.findByRentalIds([rental.id])
       : new Map<string, { id: string; rating: number }>();
@@ -146,7 +148,7 @@ export class RentalsService implements RentalsReviewPort {
     }
 
     const listing = await this.listingsService.findPublishedById(rental.listingId);
-    const owner = await this.usersService.getById(rental.ownerId);
+    const owner = await this.usersService.getById(rental.ownerId).catch(() => null);
     const ownerName = owner ? `${owner.firstName} ${owner.lastName}` : "Owner";
 
     const textContent = [

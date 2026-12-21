@@ -119,20 +119,25 @@ export class ChatsService implements OnModuleInit {
       );
     }
 
-    let peerUserId = dto.ownerUserId ?? null;
+    let peerUserId: string | null = null;
     let snapshot: ListingSnapshot | null = dto.listingSnapshot ?? null;
 
-    if (!peerUserId) {
-      const listing = await this.listingsService.findPublishedById(dto.listingId);
-      if (listing) {
-        peerUserId = listing.ownerId;
-        snapshot = snapshot ?? {
-          title: listing.title,
-          address: listing.address,
-          price: `${listing.priceMonthly.toLocaleString("ru-RU").replace(/\u00A0/g, " ")} ₸ / мес`,
-          img: listing.coverUrl ?? undefined,
-        };
+    const listing = await this.listingsService.findPublishedById(dto.listingId);
+    if (listing) {
+      if (dto.ownerUserId && dto.ownerUserId !== listing.ownerId) {
+        throw new AppException(
+          HttpStatus.FORBIDDEN,
+          ErrorCode.FORBIDDEN,
+          "Provided ownerUserId does not match listing owner",
+        );
       }
+      peerUserId = listing.ownerId;
+      snapshot = snapshot ?? {
+        title: listing.title,
+        address: listing.address,
+        price: `${listing.priceMonthly.toLocaleString("ru-RU").replace(/\u00A0/g, " ")} ₸ / мес`,
+        img: listing.coverUrl ?? undefined,
+      };
     }
 
     if (!peerUserId) {
@@ -430,12 +435,14 @@ export class ChatsService implements OnModuleInit {
     );
 
     const moderators = await this.usersService.findByRole(UserRole.MODERATOR);
-    if (moderators.length > 0) {
+    const recipients =
+      moderators.length > 0 ? moderators : await this.usersService.findByRole(UserRole.ADMIN);
+    if (recipients.length > 0) {
       await this.notificationsService.emitDomainEvent({
         eventId: `chat-report:${report.id}`,
         eventType: "chat.reported",
         sourceModule: "chats",
-        targetUserIds: moderators.map((m) => m.id),
+        targetUserIds: recipients.map((m) => m.id),
         notification: {
           kind: NotificationKind.SYSTEM,
           category: NotificationCategory.MESSAGES,

@@ -218,7 +218,7 @@ export class OwnerListingsService {
       form: toWizardResponse(l),
       currentStep: l.draftStep,
       photos,
-      coverUrl: photos[0]?.url ?? null,
+      coverUrl: photos[0]?.url ?? l.coverUrl ?? null,
       model3d: model,
       inputKey: key,
       check: validateListing(l, model, LISTING_MIN_PHOTOS),

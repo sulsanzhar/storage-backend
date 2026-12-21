@@ -112,27 +112,56 @@ export function sanitizeWizardPatch(raw: Record<string, unknown>): {
   return { form, contacts };
 }
 
+const CITY_CODE_TO_RU: Record<string, string> = {
+  Almaty: "Алматы",
+  Astana: "Астана",
+  Shymkent: "Шымкент",
+};
+
+const TYPE_TO_WIZARD: Record<string, string> = {
+  GARAGE: "garage",
+  PANTRY: "pantry",
+  ROOM: "room",
+  BOX: "box",
+  CONTAINER: "container",
+  BASEMENT: "pantry",
+};
+
+const MIN_TERM_LABEL = (months?: number | null): string => {
+  if (!months || months <= 1) return "1 месяц";
+  if (months <= 3) return "3 месяца";
+  if (months <= 6) return "6 месяцев";
+  return "1 год";
+};
+
 /** Wizard form as returned to the frontend (same keys as emptyForm() in listingForm.js). */
-export function toWizardResponse(l: Pick<Listing, "wizardForm" | "ownerContacts">) {
+export function toWizardResponse(
+  l: Partial<Listing> & Pick<Listing, "wizardForm" | "ownerContacts">,
+) {
   const f = l.wizardForm ?? {};
   const c = l.ownerContacts ?? {};
+  const fallbackCity = l.city ? (CITY_CODE_TO_RU[l.city] ?? l.city) : "Алматы";
+  const rawDistrict = l.district
+    ? (DISTRICTS.find((d) => d.code === l.district)?.label ?? l.district)
+    : "";
+  const fallbackDistrict = rawDistrict.replace(/^Алматы,\s*/i, "");
   return {
-    type: f.type ?? "",
-    title: f.title ?? "",
-    city: f.city ?? "Алматы",
-    district: f.district ?? "",
-    address: f.address ?? "",
-    area: f.area ?? "",
-    height: f.height ?? "",
-    price: f.price ?? "",
-    minTerm: f.minTerm ?? "1 месяц",
-    amen: f.amen ?? [],
+    type: f.type || (l.type ? (TYPE_TO_WIZARD[l.type] ?? "") : ""),
+    title: f.title || l.title || "",
+    city: f.city || fallbackCity,
+    district: f.district || fallbackDistrict,
+    address: f.address || l.address || "",
+    area: f.area || (l.area != null ? String(l.area) : ""),
+    height: f.height || (l.ceilingHeight != null ? String(l.ceilingHeight) : ""),
+    price: f.price || (l.priceMonthly != null ? String(l.priceMonthly) : ""),
+    minTerm: f.minTerm || MIN_TERM_LABEL(l.minTermMonths),
+    amen: f.amen?.length ? f.amen : Array.isArray(l.amenities) ? l.amenities : [],
     owner: c.owner ?? "",
     phone: c.phone ?? "",
     email: c.email ?? "",
     hours: c.hours ?? "",
     channels: c.channels ?? ["chat"],
-    access: c.access ?? "code",
+    access: c.access ?? (l.accessType === ListingAccessType.CALL ? "meet" : "code"),
     hidePhone: c.hidePhone ?? true,
   };
 }
