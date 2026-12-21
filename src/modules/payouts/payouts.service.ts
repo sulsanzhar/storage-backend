@@ -110,40 +110,46 @@ export class PayoutsService {
   }
 
   async releasePayoutForRental(ownerId: string, rentalId: string): Promise<PayoutResponseDto> {
-    const payout = await this.payoutsRepo.findOne({ where: { rentalId, ownerId } });
-    if (!payout) {
-      throw AppException.notFound(ErrorCode.RENTAL_NOT_FOUND, "Payout for rental not found");
-    }
+    return this.dataSource.transaction(async (manager) => {
+      const payoutsRepo = manager.getRepository(Payout);
+      const payout = await payoutsRepo.findOne({
+        where: { rentalId, ownerId },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!payout) {
+        throw AppException.notFound(ErrorCode.RENTAL_NOT_FOUND, "Payout for rental not found");
+      }
 
-    if (payout.status === PayoutStatus.PAID_OUT) {
-      return this.toPayoutDto(payout);
-    }
+      if (payout.status === PayoutStatus.PAID_OUT) {
+        return this.toPayoutDto(payout);
+      }
 
-    const rental = await this.dataSource.getRepository(Rental).findOne({ where: { id: rentalId } });
-    const today = new Date().toISOString().slice(0, 10);
-    if (rental && String(rental.startDate).slice(0, 10) > today) {
-      throw AppException.conflict(
-        ErrorCode.PAYOUT_NOT_READY,
-        "Payout can be released after check-in date",
-      );
-    }
+      const rental = await manager.getRepository(Rental).findOne({ where: { id: rentalId } });
+      const today = new Date().toISOString().slice(0, 10);
+      if (rental && String(rental.startDate).slice(0, 10) > today) {
+        throw AppException.conflict(
+          ErrorCode.PAYOUT_NOT_READY,
+          "Payout can be released after check-in date",
+        );
+      }
 
-    const defaultMethod = await this.methodsRepo.findOne({
-      where: { userId: ownerId, isDefault: true },
+      const defaultMethod = await manager.getRepository(PayoutMethod).findOne({
+        where: { userId: ownerId, isDefault: true },
+      });
+      if (!defaultMethod) {
+        throw new AppException(
+          HttpStatus.BAD_REQUEST,
+          ErrorCode.PAYOUT_METHOD_NOT_FOUND,
+          "Add a default payout method before releasing payout",
+        );
+      }
+
+      payout.payoutMethodId = defaultMethod.id;
+      payout.status = PayoutStatus.PAID_OUT;
+      payout.releasedAt = new Date();
+      const saved = await payoutsRepo.save(payout);
+      return this.toPayoutDto(saved);
     });
-    if (!defaultMethod) {
-      throw new AppException(
-        HttpStatus.BAD_REQUEST,
-        ErrorCode.PAYOUT_METHOD_NOT_FOUND,
-        "Add a default payout method before releasing payout",
-      );
-    }
-
-    payout.payoutMethodId = defaultMethod.id;
-    payout.status = PayoutStatus.PAID_OUT;
-    payout.releasedAt = new Date();
-    const saved = await this.payoutsRepo.save(payout);
-    return this.toPayoutDto(saved);
   }
 
   private toMethodDto(m: PayoutMethod): PayoutMethodResponseDto {

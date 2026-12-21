@@ -13,6 +13,8 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
+import { UserRole } from "../users/enums/user-role.enum";
 import type { Paginated } from "../../common/dto/pagination.dto";
 import type { AuthUser } from "../../common/types/auth-user";
 import {
@@ -80,6 +82,7 @@ export class EventsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
   @Post()
+  @Roles(UserRole.ADMIN)
   emit(@Body() dto: EmitDomainEventDto): Promise<{
     deduplicated: boolean;
     notificationsCount: number;

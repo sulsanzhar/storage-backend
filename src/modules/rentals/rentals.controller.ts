@@ -1,6 +1,8 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
+import { Roles } from "../../common/decorators/roles.decorator";
 import type { AuthUser } from "../../common/types/auth-user";
+import { UserRole } from "../users/enums/user-role.enum";
 import {
   ExtendRentalDto,
   type ReceiptResponseDto,
@@ -53,6 +55,7 @@ export class RentalsController {
   }
 
   @Post("rentals/lifecycle/tick")
+  @Roles(UserRole.ADMIN)
   runLifecycleSweep(): Promise<{
     completedCount: number;
     remindedCount: number;
